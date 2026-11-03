@@ -1,0 +1,8 @@
+# Frontend build context exclusions (Docker).
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+*.md
+.env
+.env.*

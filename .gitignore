@@ -1,0 +1,69 @@
+# ---------------------------------------------------------------------------
+# Environment / secrets
+# ---------------------------------------------------------------------------
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ---------------------------------------------------------------------------
+# Python (backend)
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# Node / Vite (frontend)
+# ---------------------------------------------------------------------------
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# ---------------------------------------------------------------------------
+# Docker / runtime data
+# ---------------------------------------------------------------------------
+data/
+volumes/
+*.pid
+*.seed
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# ---------------------------------------------------------------------------
+# Logs
+# ---------------------------------------------------------------------------
+*.log
+logs/
+
+# ---------------------------------------------------------------------------
+# Local-only data (not for publication)
+#
+#   - "LPR payload.txt": real camera capture (license plates, MAC/serial, GPS).
+#     Keep it locally for simulator runs; the repo ships a synthetic sample at
+#     scripts/sample_lpr_payload.json instead.
+#   - prompt*.txt: internal working notes.
+#   - iAS_STT_UI_Example/: reference UI provided for styling only.
+# ---------------------------------------------------------------------------
+LPR payload.txt
+prompt*.txt
+iAS_STT_UI_Example/
