@@ -126,3 +126,8 @@ class Config:
     # --- Cameras & snapshots ----------------------------------------------
     CAMERAS = load_cameras_from_env()
     SNAPSHOT_ROOT = os.environ.get("SNAPSHOT_ROOT", "/data/snapshots")
+    # Counting uploads can carry a ~0.5 MB snapshot every few seconds; keep
+    # them off by default to protect disk space (they are not shown anywhere).
+    COUNTING_STORE_SNAPSHOTS = as_bool(
+        os.environ.get("COUNTING_STORE_SNAPSHOTS"), default=False
+    )

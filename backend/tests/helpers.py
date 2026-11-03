@@ -2,6 +2,8 @@
 
 import base64
 
+from models import VehicleCountLaneCount
+
 # A tiny byte string that starts with the JPEG magic bytes; good enough for
 # storage-layer validation without shipping a real photo in the repo.
 FAKE_JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"ias-traffic-test-image"
@@ -40,6 +42,104 @@ def sample_payload(plate="S1994", event_time="2026-11-01 18:14:16.590"):
         "Vehicle Brand": "Bugatti",
         "plate_image": FAKE_JPEG_BASE64,
         "full_image": FAKE_JPEG_BASE64,
+    }
+
+
+def sample_regular_payload(
+    plate="BPK1131B",
+    event_time="2026-11-03 11:14:57.892",
+    lane_no="1",
+    vehicle_type="Car",
+):
+    """A payload shaped like the camera's Regular (ANPR) HTTP POST body.
+
+    Mirrors the real capture: different field names than the legacy LPR body
+    (``license_plate``/``license_plate_snapshot``/...), plus a ``data_list``
+    that only carries rule metadata.
+    """
+    return {
+        "event_type": "Regular",
+        "device_name": "Traffic Sensing Camera",
+        "gps": "3°4'26.97\"N,101°45'36.70\"E",
+        "gps_latitude": "3.074158",
+        "gps_longitude": "101.760194",
+        "mac_address": "1c:c3:16:55:e0:7f",
+        "sn": "EM86V132614001725",
+        "time": event_time,
+        "lane_no.": lane_no,
+        "custom_lane_name": f"Lane{lane_no}",
+        "license_plate": plate,
+        "plate_confidence": "0.28",
+        "country_region": "-",
+        "plate_type": "Visitor",
+        "plate_color": "-",
+        "vehicle_type": vehicle_type,
+        "vehicle_color": "-",
+        "vehicle_brand": "Chevrolet",
+        "direction": "Approach",
+        "alarm_type": "-",
+        "speed_threshold": "-",
+        "speed": "-",
+        "data_list": [
+            {
+                "detection_trigger": "Always",
+                "alarm_input_no.": "-",
+                "attributes_rule": "-",
+            }
+        ],
+        "resolution_width": "2464",
+        "resolution_height": "2056",
+        "coordinate_x1": "982",
+        "coordinate_y1": "1252",
+        "coordinate_x2": "1094",
+        "coordinate_y2": "1330",
+        "vehicle_tracking_box_x1": "678",
+        "vehicle_tracking_box_y1": "786",
+        "vehicle_tracking_box_x2": "1284",
+        "vehicle_tracking_box_y2": "1420",
+        "license_plate_snapshot": FAKE_JPEG_BASE64,
+        "vehicle_snapshot": "-",
+        "full_snapshot": FAKE_JPEG_BASE64,
+    }
+
+
+def sample_counting_sample_payload(
+    lane_no="1",
+    total=100,
+    event_time="2026-11-03 11:36:38.976",
+    vehicle_type_counts=None,
+):
+    """A payload shaped like the camera's flat real-time counting sample.
+
+    Counters are cumulative (the camera resets them at midnight). By default
+    all vehicles are reported as cars; pass ``vehicle_type_counts`` to
+    override individual type counters.
+    """
+    counts = {field: 0 for field in VehicleCountLaneCount.VEHICLE_TYPES}
+    counts["car"] = total
+    if vehicle_type_counts:
+        counts.update(vehicle_type_counts)
+
+    return {
+        "event_type": "Vehicle Counting",
+        "device_name": "Traffic Sensing Camera",
+        "gps": "3°4'26.97\"N,101°45'36.70\"E",
+        "gps_latitude": "3.074158",
+        "gps_longitude": "101.760194",
+        "mac_address": "1c:c3:16:55:e0:7f",
+        "sn": "EM86V132614001725",
+        "time": event_time,
+        "lane_no.": str(lane_no),
+        "custom_lane_name": f"Lane{lane_no}",
+        "total_vehicle": str(total),
+        "count_type_car": str(counts["car"]),
+        "count_type_motorcycle": str(counts["motorbike"]),
+        "count_type_non_motor": "0",
+        "count_type_small_vehicle": str(counts["car"]),
+        "count_type_medium_vehicle": "0",
+        "count_type_large_vehicle": "0",
+        **{field: str(value) for field, value in counts.items()},
+        "full_snapshot": "-",
     }
 
 

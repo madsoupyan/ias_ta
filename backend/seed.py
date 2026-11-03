@@ -173,3 +173,37 @@ def register_cli(app):
             f"counting report(s) and {images_removed} snapshot file(s) deleted "
             f"(cutoff {cutoff.isoformat(timespec='seconds')}Z)."
         )
+
+    @app.cli.command("prune-junk-events")
+    @click.option("--dry-run", is_flag=True, help="Only report what would be deleted.")
+    def prune_junk_events(dry_run):
+        """Delete detection rows created from miscounted ingest payloads.
+
+        Before the counting-ingest fix, the camera's flat real-time counting
+        samples were stored as detection events. Those rows carry no plate, no
+        vehicle type and no snapshot, so they are safe to remove. Run with
+        --dry-run first.
+        """
+        junk = VehicleEvent.query.filter(
+            VehicleEvent.plate.is_(None),
+            VehicleEvent.vehicle_type.is_(None),
+            VehicleEvent.plate_image_path.is_(None),
+            VehicleEvent.full_image_path.is_(None),
+        )
+
+        total = junk.count()
+        if dry_run:
+            click.echo(f"Would delete {total} junk event(s).")
+            return
+
+        deleted = 0
+        while True:
+            batch = junk.order_by(VehicleEvent.id.asc()).limit(500).all()
+            if not batch:
+                break
+            for event in batch:
+                db.session.delete(event)
+            db.session.commit()
+            deleted += len(batch)
+
+        click.echo(f"Deleted {deleted} junk event(s).")

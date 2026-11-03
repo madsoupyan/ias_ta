@@ -6,9 +6,12 @@ Each camera posts JSON to
 
 The payload shape is auto-detected:
 
-* a body containing a non-empty ``data_list`` is a Milesight **vehicle
-  counting report** (periodic lane counts), and
-* a body with ``plate``/``time`` is a regular **LPR detection event**.
+* a body carrying vehicle-counting counters (``total_vehicle`` /
+  ``count_type_*`` / counting lane keys) is a Milesight **vehicle counting
+  report** (windowed periodic upload or flat real-time sample), and
+* everything else — including the Regular (ANPR) format, which carries a
+  ``data_list`` of rule metadata but no counters and no ``plate`` field —
+  is a regular **detection event** (legacy LPR or Regular/ANPR shape).
 
 A dedicated alias (``/api/ingest/counting/<camera-key>/<secret>``) is also
 available for camera firmware that has a separate "vehicle counting" HTTP
@@ -33,10 +36,6 @@ def _error(message, code, status):
     return response
 
 
-def _looks_like_counting_payload(payload):
-    return "data_list" in payload and isinstance(payload.get("data_list"), list)
-
-
 @bp.post("/counting/<camera_key>/<secret>")
 @bp.post("/<camera_key>/<secret>")
 def ingest(camera_key, secret):
@@ -59,7 +58,7 @@ def ingest(camera_key, secret):
         return _error("Request body must be a JSON object.", "INVALID_PAYLOAD", 400)
 
     # --- Milesight vehicle counting report ---------------------------------
-    if _looks_like_counting_payload(payload):
+    if counting_service.is_counting_payload(payload):
         try:
             report, created = counting_service.record_count_report(camera, payload)
         except counting_service.CountingPayloadError as error:

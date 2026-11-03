@@ -48,6 +48,9 @@ services:
       CAMERA_2_NAME: ${CAMERA_2_NAME:-Camera 2}
       CAMERA_2_SECRET: ${CAMERA_2_SECRET:-change-me-camera-2-secret}
       CAMERA_2_LANES: ${CAMERA_2_LANES:-}
+      # Off by default: counting uploads can carry ~0.5 MB snapshots every few
+      # seconds and those frames are not displayed in the dashboard.
+      COUNTING_STORE_SNAPSHOTS: ${COUNTING_STORE_SNAPSHOTS:-false}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
       GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
       MAX_CONTENT_LENGTH_MB: ${MAX_CONTENT_LENGTH_MB:-12}

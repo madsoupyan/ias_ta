@@ -147,3 +147,33 @@ python3 scripts/simulate_camera.py --mode counting \
       increases.
 - [ ] Confirm the counting history chart draws bars for the current range.
 - [ ] Check `docker compose ps` — all three services healthy.
+
+## 9. Updating an existing deployment
+
+```bash
+cd /opt/ias-traffic
+git pull
+docker compose up -d --build      # rebuilds images; migrations auto-apply on start
+docker compose logs backend | grep "Running upgrade"
+```
+
+One-off cleanup after upgrading from a build older than the counting-ingest
+fix — remove detection rows that were created from counting payloads (they have
+no plate, no vehicle type and no snapshot, and show as date-only rows):
+
+```bash
+docker compose exec -T backend flask --app wsgi prune-junk-events --dry-run
+docker compose exec -T backend flask --app wsgi prune-junk-events
+```
+
+Configuration notes for this feature:
+
+- Counting counters are cumulative and reset at midnight on the camera; the
+  backend stores per-interval deltas, so the dashboard always shows per-period
+  counts. The current card therefore starts from the next samples after
+  deploy (it never shows the camera's running total).
+- `COUNTING_STORE_SNAPSHOTS` (default `false`): counting uploads can carry a
+  ~0.5 MB snapshot every few seconds — leave it off unless you need those
+  frames on disk.
+- If the camera posts very frequently, check its counting upload interval
+  setting; unchanged counter sets are skipped server-side either way.

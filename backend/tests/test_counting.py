@@ -16,6 +16,8 @@ def ingest_counting(client, url=None, **kwargs):
 
 
 def test_counting_ingest_stores_report_and_lanes(app, client):
+    # Counting snapshots are opt-in (off by default to save disk)
+    app.config["COUNTING_STORE_SNAPSHOTS"] = True
     body = ingest_counting(client, lane_counts=(12, 8, 5))
     assert body["duplicate"] is False
 

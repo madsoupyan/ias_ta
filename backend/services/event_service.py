@@ -5,7 +5,7 @@ from datetime import datetime
 from extensions import db
 from models import VehicleEvent
 from services import image_service
-from utils import clean_str, iso_utc, to_int
+from utils import clean_str, iso_utc, optional_str, to_int
 
 _TIME_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S")
 
@@ -46,11 +46,13 @@ def record_event(camera, payload):
         camera_id=camera.id,
         event_time=parse_event_time(payload.get("time") or payload.get("time_msec")),
         time_msec=clean_str(payload.get("time_msec"), 40),
-        device=clean_str(payload.get("device"), 120),
-        plate=clean_str(payload.get("plate"), 64),
-        plate_type=clean_str(payload.get("type"), 64),
-        speed=clean_str(payload.get("speed"), 32),
-        direction=clean_str(payload.get("direction"), 64),
+        device=optional_str(payload.get("device") or payload.get("device_name"), 120),
+        # Legacy LPR uses "plate"; the Regular (ANPR) format uses
+        # "license_plate". "-" placeholders are normalized away.
+        plate=optional_str(payload.get("plate") or payload.get("license_plate"), 64),
+        plate_type=optional_str(payload.get("type") or payload.get("plate_type"), 64),
+        speed=optional_str(payload.get("speed"), 32),
+        direction=optional_str(payload.get("direction"), 64),
         detection_region=clean_str(payload.get("detection_region"), 64),
         region=clean_str(payload.get("region"), 120),
         resolution_width=to_int(payload.get("resolution_width")),
@@ -59,11 +61,13 @@ def record_event(camera, payload):
         coordinate_y1=to_int(payload.get("coordinate_y1")),
         coordinate_x2=to_int(payload.get("coordinate_x2")),
         coordinate_y2=to_int(payload.get("coordinate_y2")),
-        confidence=clean_str(payload.get("confidence"), 32),
-        plate_color=clean_str(payload.get("plate_color"), 64),
-        vehicle_type=clean_str(payload.get("vehicle_type"), 64),
-        vehicle_color=clean_str(payload.get("vehicle_color"), 64),
-        vehicle_brand=clean_str(
+        confidence=optional_str(
+            payload.get("confidence") or payload.get("plate_confidence"), 32
+        ),
+        plate_color=optional_str(payload.get("plate_color"), 64),
+        vehicle_type=optional_str(payload.get("vehicle_type"), 64),
+        vehicle_color=optional_str(payload.get("vehicle_color"), 64),
+        vehicle_brand=optional_str(
             payload.get("Vehicle Brand") or payload.get("vehicle_brand"), 120
         ),
     )

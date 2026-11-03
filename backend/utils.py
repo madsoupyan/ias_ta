@@ -33,6 +33,14 @@ def clean_str(value, max_length=None):
     return text
 
 
+def optional_str(value, max_length=None):
+    """Like clean_str but maps camera placeholder values ('-') to None."""
+    text = clean_str(value, max_length)
+    if text in (None, "-", "--"):
+        return None
+    return text
+
+
 def to_int(value):
     """Best-effort integer conversion; returns None for junk values."""
     if value is None:

@@ -63,7 +63,11 @@ logs/
 #     scripts/sample_lpr_payload.json instead.
 #   - prompt*.txt: internal working notes.
 #   - iAS_STT_UI_Example/: reference UI provided for styling only.
+#   - camera / trafficX-camera-payload: camera credentials and raw captures.
+#     NEVER commit these; keep the secrets in a password manager.
 # ---------------------------------------------------------------------------
 LPR payload.txt
 prompt*.txt
 iAS_STT_UI_Example/
+/camera
+/trafficX-camera-payload

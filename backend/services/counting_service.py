@@ -1,25 +1,42 @@
 """Vehicle counting: report ingestion, lane mapping and count aggregation.
 
-Milesight's vehicle-counting HTTP POST delivers periodic window reports:
+Milesight sends vehicle-counting data in two shapes:
+
+**Windowed reports** (periodic upload, per the camera UI template)::
 
     {
-      "event_type": ..., "time": ..., "full_snapshot": "<base64>",
+      "event_type": ..., "time": ...,
       "start_counting_time": ..., "end_counting_time": ...,
       "data_list": [
-         {"lane_1": "1", "custom_lane_name_1": "...", "total_vehicle_1": "60",
-          "car_1": "30", ...},
-         ...
+         {"lane_1": "1", "custom_lane_name_1": "...", "total_vehicle_1": "60", ...},
          {"lane_total": ..., "total_vehicle_total": ...}
       ]
     }
 
-Lane entries are stored exactly as sent (``lane_index`` 1..N). The global
-lane numbering (Lane 1..Lane 5) is derived from the ``CAMERA_x_LANES``
-configuration at query time, so history can be re-numbered without touching
-stored data. The camera total row (``lane_total``) is ignored; totals are
-recomputed from the mapped lanes.
+**Real-time samples** (one flat payload per lane)::
+
+    {
+      "event_type": "Vehicle Counting", "time": ...,
+      "lane_no.": "1", "custom_lane_name": "Lane1",
+      "total_vehicle": "9780", "car": "3067", ...,
+      "full_snapshot": "<base64>"
+    }
+
+The real-time counters are **cumulative** (the camera resets them at midnight).
+To keep ``total_vehicle`` meaningful ("counts for this interval") regardless of
+the camera's reset policy, cumulative samples are normalized at ingest into
+deltas against the previous sample of the same camera + lane; a value drop is
+treated as a reset and contributes the full new value. Unchanged counter sets
+are skipped entirely.
+
+Lane entries are stored with the ``lane_index`` exactly as sent (``lane_1`` /
+``lane_no.`` -> 1). The global lane numbering (Lane 1..Lane 5) is derived from
+the ``CAMERA_x_LANES`` configuration at query time, so history can be
+re-numbered without touching stored data. The camera total row
+(``lane_total``) is ignored; totals are recomputed from the mapped lanes.
 """
 
+import json
 import re
 from datetime import datetime, timedelta
 
@@ -33,6 +50,25 @@ from services import event_service, image_service
 from utils import clean_str, to_int, utcnow
 
 _LANE_KEY_PATTERN = re.compile(r"^lane_(\d+)$")
+# Flat real-time samples key the lane without a numeric suffix.
+_FLAT_LANE_KEYS = ("lane_no.", "lane_no", "lane_number.", "lane_number")
+
+# Keys that identify an event payload (Regular/ANPR or legacy LPR). The
+# Regular format includes a ``data_list`` of rule metadata, so that key alone
+# must never be treated as a counting marker.
+_EVENT_MARKER_KEYS = frozenset(
+    {
+        "license_plate",
+        "plate",
+        "plate_image",
+        "license_plate_snapshot",
+        "vehicle_snapshot",
+        "vehicle_type",
+        "plate_type",
+    }
+)
+
+_COUNT_TYPE_PREFIX = "count_type_"
 
 # Bucket label -> size in seconds (all divide evenly into whole days).
 BUCKETS = {
@@ -115,52 +151,224 @@ def camera_lane_map():
 # Ingestion
 # ---------------------------------------------------------------------------
 
+def _lane_index_from_entry(entry):
+    """Lane index from either firmware shape ("lane_1" or "lane_no.")."""
+    if not isinstance(entry, dict):
+        return None
+
+    for key in entry:
+        match = _LANE_KEY_PATTERN.match(str(key))
+        if match:
+            return int(match.group(1))
+
+    for key in _FLAT_LANE_KEYS:
+        if key in entry:
+            index = to_int(entry.get(key))
+            if index is not None and index >= 1:
+                return index
+
+    return None
+
+
+def _has_counter_keys(mapping):
+    """True when a mapping carries vehicle-counting counters."""
+    if not isinstance(mapping, dict):
+        return False
+    if "total_vehicle" in mapping:
+        return True
+    if any(str(key).startswith(_COUNT_TYPE_PREFIX) for key in mapping):
+        return True
+    if _lane_index_from_entry(mapping) is not None and any(
+        field in mapping for field in VehicleCountLaneCount.VEHICLE_TYPES
+    ):
+        return True
+    return False
+
+
+def is_counting_payload(payload):
+    """Decide whether a JSON body is a vehicle-counting payload.
+
+    Distinguishes counting from event payloads, including the Regular (ANPR)
+    format whose ``data_list`` only contains rule metadata (no counters).
+    """
+    if not isinstance(payload, dict):
+        return False
+
+    if _EVENT_MARKER_KEYS & set(str(key) for key in payload):
+        return False
+
+    if _has_counter_keys(payload):
+        return True
+
+    if "counting" in str(payload.get("event_type") or "").lower():
+        return True
+
+    data_list = payload.get("data_list")
+    if isinstance(data_list, list):
+        return any(_has_counter_keys(entry) for entry in data_list)
+
+    return False
+
+
+def _entry_to_lane(entry, lane_index):
+    """Build a lane dict from a suffixed template or flat sample entry."""
+    suffix = f"_{lane_index}"
+
+    def pick(*keys):
+        for key in keys:
+            value = entry.get(key)
+            if value not in (None, ""):
+                return value
+        return None
+
+    counts = {
+        field: to_int(pick(f"{field}{suffix}", field)) or 0
+        for field in VehicleCountLaneCount.VEHICLE_TYPES
+    }
+
+    total = to_int(pick(f"total_vehicle{suffix}", "total_vehicle"))
+    if total is None:
+        total = sum(counts.values())
+    if total < 0:
+        total = 0
+
+    return {
+        "lane_index": lane_index,
+        "lane_name": clean_str(
+            pick(f"custom_lane_name{suffix}", "custom_lane_name"), 120
+        ),
+        "total_vehicle": total,
+        **counts,
+    }
+
+
 def _parse_lanes(payload):
-    """Parse the data_list lane entries (skips the camera total row)."""
-    lanes = []
+    """Extract lane entries from either counting payload shape.
 
-    for entry in payload.get("data_list") or ():
-        if not isinstance(entry, dict):
-            continue
+    * windowed/merged reports: a ``data_list`` of per-lane entries (suffixed
+      ``lane_1``/``total_vehicle_1`` keys, or flat keys);
+    * real-time samples: the body itself is a single lane entry.
+    """
+    entries = []
 
-        lane_index = None
-        for key in entry:
-            match = _LANE_KEY_PATTERN.match(str(key))
-            if match:
-                lane_index = int(match.group(1))
-                break
+    data_list = payload.get("data_list")
+    if isinstance(data_list, list):
+        entries.extend(entry for entry in data_list if isinstance(entry, dict))
 
+    if _lane_index_from_entry(payload) is not None:
+        entries.append(payload)
+
+    lanes_by_index = {}
+    for entry in entries:
+        lane_index = _lane_index_from_entry(entry)
         if lane_index is None:
             continue  # e.g. the lane_total row
+        lanes_by_index[lane_index] = _entry_to_lane(entry, lane_index)
 
-        suffix = f"_{lane_index}"
-        counts = {
-            field: to_int(entry.get(f"{field}{suffix}")) or 0
-            for field in VehicleCountLaneCount.VEHICLE_TYPES
+    return list(lanes_by_index.values())
+
+
+def _previous_lane_count(camera_id, lane_index, before_time):
+    """Newest stored lane row for this camera + lane before ``before_time``."""
+    return (
+        db.session.query(VehicleCountLaneCount)
+        .join(
+            VehicleCountReport,
+            VehicleCountLaneCount.report_id == VehicleCountReport.id,
+        )
+        .filter(
+            VehicleCountReport.camera_id == camera_id,
+            VehicleCountLaneCount.lane_index == lane_index,
+            VehicleCountReport.window_end < before_time,
+        )
+        .order_by(VehicleCountReport.window_end.desc())
+        .first()
+    )
+
+
+def _latest_report(camera_id, before_time):
+    """Newest stored counting report for this camera before ``before_time``."""
+    return (
+        db.session.query(VehicleCountReport)
+        .filter(
+            VehicleCountReport.camera_id == camera_id,
+            VehicleCountReport.window_end < before_time,
+        )
+        .order_by(VehicleCountReport.window_end.desc())
+        .first()
+    )
+
+
+def _raw_counters(row):
+    """Raw counter dict of a previous cumulative lane row (or None)."""
+    if row is None or not row.raw_counts:
+        return None
+    try:
+        parsed = json.loads(row.raw_counts)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _counter_delta(current, previous):
+    """Positive delta between two odometer readings (a drop = camera reset)."""
+    current_value = max(int(current or 0), 0)
+    if previous is None:
+        return current_value
+    previous_value = max(int(previous or 0), 0)
+    if current_value < previous_value:
+        return current_value
+    return current_value - previous_value
+
+
+_COUNTER_FIELDS = ("total_vehicle",) + VehicleCountLaneCount.VEHICLE_TYPES
+
+
+def _normalize_cumulative_lanes(camera, lanes, sample_time):
+    """Convert cumulative samples into per-interval delta lanes.
+
+    Lanes whose counters are identical to the previous sample are dropped
+    (they carry no information and would only grow the table).
+    """
+    normalized = []
+
+    for lane in lanes:
+        previous_row = _previous_lane_count(camera.id, lane["lane_index"], sample_time)
+        previous_raw = _raw_counters(previous_row)
+        current_raw = {field: lane[field] for field in _COUNTER_FIELDS}
+
+        if previous_raw is not None and all(
+            current_raw[field] == previous_raw.get(field) for field in _COUNTER_FIELDS
+        ):
+            continue  # unchanged since the previous sample
+
+        deltas = {
+            field: _counter_delta(
+                current_raw[field], (previous_raw or {}).get(field)
+            )
+            for field in _COUNTER_FIELDS
         }
-        total = to_int(entry.get(f"total_vehicle{suffix}"))
-        if total is None:
-            total = sum(counts.values())
-        if total < 0:
-            total = 0
 
-        lanes.append(
+        normalized.append(
             {
-                "lane_index": lane_index,
-                "lane_name": clean_str(entry.get(f"custom_lane_name{suffix}"), 120),
-                "total_vehicle": total,
-                **counts,
+                "lane_index": lane["lane_index"],
+                "lane_name": lane["lane_name"],
+                "raw_total": lane["total_vehicle"],
+                "raw_counts": json.dumps(current_raw),
+                **deltas,
             }
         )
 
-    return lanes
+    return normalized
 
 
 def record_count_report(camera, payload):
     """Store a counting report; returns (report, created).
 
-    Re-posts of the same camera counting window are ignored (idempotent), so
-    camera retries cannot double-count.
+    Windowed reports store the counts as sent. Cumulative real-time samples
+    are normalized into per-interval deltas (see module docstring). Re-posts
+    of the same sample time and unchanged counter sets are ignored, so camera
+    retries cannot double-count.
     """
     lanes = _parse_lanes(payload)
     if not lanes:
@@ -168,10 +376,12 @@ def record_count_report(camera, payload):
 
     report_time = event_service.parse_event_time(payload.get("time")) or utcnow()
     window_start = event_service.parse_event_time(payload.get("start_counting_time"))
-    window_end = event_service.parse_event_time(payload.get("end_counting_time")) or report_time
+    window_end = event_service.parse_event_time(payload.get("end_counting_time"))
+    cumulative = window_start is None and window_end is None
+    sample_time = window_end or report_time
 
     existing = VehicleCountReport.query.filter_by(
-        camera_id=camera.id, window_end=window_end
+        camera_id=camera.id, window_end=sample_time
     ).first()
     if existing is not None:
         return existing, False
@@ -192,15 +402,28 @@ def record_count_report(camera, payload):
                 lane["lane_index"],
             )
 
-    snapshot_path = image_service.store_image(
-        camera.key, payload.get("full_snapshot"), "counting"
-    )
+    count_mode = "window"
+    if cumulative:
+        count_mode = "cumulative"
+        normalized = _normalize_cumulative_lanes(camera, lanes, sample_time)
+        if not normalized:
+            previous = _latest_report(camera.id, sample_time)
+            if previous is not None:
+                return previous, False  # counters unchanged: nothing to store
+        lanes = normalized or lanes
+
+    snapshot_path = None
+    if current_app.config.get("COUNTING_STORE_SNAPSHOTS"):
+        snapshot_path = image_service.store_image(
+            camera.key, payload.get("full_snapshot"), "counting"
+        )
 
     report = VehicleCountReport(
         camera_id=camera.id,
         report_time=report_time,
         window_start=window_start,
-        window_end=window_end,
+        window_end=sample_time,
+        count_mode=count_mode,
         event_type=clean_str(payload.get("event_type"), 64),
         device_name=clean_str(payload.get("device_name"), 120),
         mac_address=clean_str(payload.get("mac_address"), 32),
@@ -220,7 +443,7 @@ def record_count_report(camera, payload):
         db.session.rollback()
         image_service.delete_snapshots([snapshot_path])
         existing = VehicleCountReport.query.filter_by(
-            camera_id=camera.id, window_end=window_end
+            camera_id=camera.id, window_end=sample_time
         ).first()
         if existing is not None:
             return existing, False

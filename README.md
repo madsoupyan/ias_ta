@@ -78,12 +78,19 @@ https://<your-domain>/api/ingest/<CAMERA_x_KEY>/<CAMERA_x_SECRET>
 ```
 
 In the Milesight web UI, configure the HTTP POST / alarm-upload target to that
-URL (the camera ships a payload compatible with this endpoint out of the box —
-a synthetic sample lives at `scripts/sample_lpr_payload.json`, and you can keep
-a real capture locally as `LPR payload.txt`, which is git-ignored). The same
-URL accepts the camera's **vehicle counting** reports: payloads with a `data_list` are auto-detected and
-stored as counting reports. If your firmware exposes a separate "vehicle
-counting" HTTP POST setting, you can also use the explicit alias:
+URL (a synthetic sample lives at `scripts/sample_lpr_payload.json`, and you can
+keep a real capture locally as `LPR payload.txt`, which is git-ignored). The
+same URL accepts both the camera's detection events and its **vehicle
+counting** reports; the payload shape is auto-detected:
+
+| Payload | Identifying fields | Stored as |
+|---|---|---|
+| Legacy LPR | `plate`, `plate_image`, `full_image` | detection event |
+| Regular (ANPR) | `license_plate`, `license_plate_snapshot` / `vehicle_snapshot` / `full_snapshot`, plus a `data_list` of rule metadata | detection event |
+| Vehicle counting | `total_vehicle` / `count_type_*` counters (flat real-time sample or windowed `data_list` report) | counting report |
+
+If your firmware exposes a separate "vehicle counting" HTTP POST setting, you
+can also use the explicit alias:
 
 ```
 https://<your-domain>/api/ingest/counting/<CAMERA_x_KEY>/<CAMERA_x_SECRET>
@@ -118,9 +125,17 @@ Notes:
 
 - Keep `--interval` at `0.1` or higher — nginx ingests at most 30 requests per
   second per client and answers `429` beyond that.
-- Counting reports are idempotent per camera and counting window: a re-posted
-  window (camera retry, repeated simulation) is ignored, so counts cannot be
+- Counting reports are idempotent per camera and sample time: a re-posted
+  sample (camera retry, repeated simulation) is ignored, so counts cannot be
   double-added.
+- The camera's real-time counting counters are **cumulative** and reset at
+  midnight on the camera. The backend normalizes them into per-interval deltas
+  at ingest, so the card and chart always show counts per period (a counter
+  drop counts as a reset and contributes its full new value; unchanged counter
+  sets are skipped).
+- Counting uploads can carry a ~0.5 MB snapshot every few seconds. Those
+  frames are not shown in the dashboard and are **not stored** unless
+  `COUNTING_STORE_SNAPSHOTS=true` is set.
 
 Cameras are declared purely through environment variables — add `CAMERA_3_*`
 (with its own `CAMERA_3_LANES`); the dashboard grows automatically and extra
@@ -165,11 +180,16 @@ The history endpoint picks a bar size per range so the chart stays readable:
 | `12h` | 30 min | `6mon` / `1y` | 1 day |
 | `1d` | 1 h | custom | closest of the above |
 
-Ranges are anchored to the newest counting window (falling back to the newest
-LPR event, then the server clock), so camera/server clock drift never shows an
-empty "today". Per-lane series are stacked; the total is drawn as a line and
-recomputed from the mapped lanes (the camera's own `lane_total` row is stored
-raw but not used for aggregates).
+Ranges are anchored to the newest counting sample (falling back to the newest
+detection event, then the server clock), so camera/server clock drift never
+shows an empty "today". Per-lane series are stacked; the total is drawn as a
+line and recomputed from the mapped lanes (the camera's own `lane_total` row is
+ignored for aggregates).
+
+Cumulative counting samples (see "Registering the cameras") are normalized to
+per-interval deltas at ingest, so both "today" and the history bars show counts
+for the period — not the camera's running total. A counter drop means the
+camera reset its counters (midnight) and contributes its full new value.
 
 ## Data model
 
@@ -178,14 +198,17 @@ raw but not used for aggregates).
 - `cameras` — registry synced from environment variables.
 - `vehicle_events` — one row per detection: all camera payload fields
   (plate, type, vehicle type/brand/colour, speed, direction, coordinates,
-  confidence, timestamps) plus paths to the stored `plate_image` / `full_image`
-  JPEGs under `/data/snapshots/<camera>/<yyyy>/<mm>/<dd>/`.
-- `vehicle_count_reports` — one row per counting window (`start_counting_time`
-  → `end_counting_time`), unique per camera/window (idempotent retries), with
-  the stored `full_snapshot` frame.
+  confidence, timestamps) plus paths to the stored plate crop / full frame
+  JPEGs under `/data/snapshots/<camera>/<yyyy>/<mm>/<dd>/`. Both the legacy
+  LPR and the Regular (ANPR) field names are mapped.
+- `vehicle_count_reports` — one row per counting sample or window, unique per
+  camera/sample time (idempotent retries); `count_mode` records whether the
+  payload was a windowed report or a cumulative real-time sample.
 - `vehicle_count_lane_counts` — per-lane counters per report (`lane_index` as
-  sent, `custom_lane_name`, total plus the 10 vehicle-type counters). The
-  global lane number is applied at query time from `CAMERA_x_LANES`.
+  sent, `custom_lane_name`, total plus the 10 vehicle-type counters).
+  Cumulative samples store **per-interval deltas**; the camera's raw reading is
+  kept in `raw_total`/`raw_counts`. The global lane number is applied at query
+  time from `CAMERA_x_LANES`.
 
 Camera timestamps are stored and displayed exactly as sent by the camera (no
 timezone conversion); `received_at` records the server-side receive time.
@@ -240,6 +263,11 @@ docker compose exec backend flask --app wsgi set-user-password <username>
 docker compose exec -T backend flask --app wsgi prune-events --days 90 --dry-run
 docker compose exec -T backend flask --app wsgi prune-events --days 90
 
+# One-off cleanup: remove detection rows that older builds created from
+# counting payloads (no plate/type/snapshot). Run --dry-run first:
+docker compose exec -T backend flask --app wsgi prune-junk-events --dry-run
+docker compose exec -T backend flask --app wsgi prune-junk-events
+
 # Backups:
 docker compose exec db pg_dump -U $POSTGRES_USER $POSTGRES_DB > backup.sql
 docker run --rm -v ias-traffic_snapshots:/data -v "$PWD":/backup alpine \
@@ -293,7 +321,7 @@ VITE_DEV_API_TARGET=http://localhost:8080 npm run dev
 │   ├── models/          # SQLAlchemy models
 │   ├── middleware/      # JWT auth decorators
 │   ├── migrations/      # Alembic revisions
-│   └── tests/           # pytest suite (35 tests)
+│   └── tests/           # pytest suite (42 tests)
 ├── frontend/
 │   └── src/
 │       ├── pages/       # Login, TrafficDashboard, Users

@@ -31,6 +31,12 @@ class VehicleCountReport(db.Model):
     # are ignored (idempotent ingest).
     window_end = db.Column(db.DateTime, nullable=False)
 
+    # "window"     -- the payload reported counts for a start..end window
+    # "cumulative" -- the payload reported the camera's running counters
+    #                 (Milesight's real-time counting format); lane rows store
+    #                 per-interval deltas normalized at ingest time.
+    count_mode = db.Column(db.String(16), nullable=False, default="window")
+
     event_type = db.Column(db.String(64), nullable=True)
     device_name = db.Column(db.String(120), nullable=True)
     mac_address = db.Column(db.String(32), nullable=True)
@@ -88,7 +94,17 @@ class VehicleCountLaneCount(db.Model):
     # custom display name.
     lane_index = db.Column(db.Integer, nullable=False)
     lane_name = db.Column(db.String(120), nullable=True)
+
+    # Normalized per-interval counts (for cumulative samples this is the
+    # delta against the previous sample; a value drop counts as a camera-side
+    # counter reset and contributes its full new value).
     total_vehicle = db.Column(db.Integer, nullable=False, default=0)
+
+    # Cumulative-mode samples keep the camera's raw odometer reading so the
+    # next sample's delta can be computed (raw_total for quick queries,
+    # raw_counts as JSON for the full per-type counter set).
+    raw_total = db.Column(db.Integer, nullable=True)
+    raw_counts = db.Column(db.Text, nullable=True)
 
     car = db.Column(db.Integer, nullable=False, default=0)
     motorbike = db.Column(db.Integer, nullable=False, default=0)

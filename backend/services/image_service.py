@@ -13,6 +13,14 @@ from flask import current_app
 IMAGE_KIND_PLATE = "plate"
 IMAGE_KIND_FULL = "full"
 
+# Payload field candidates per image kind, in preference order. Supports the
+# legacy LPR format ("plate_image"/"full_image") and the Regular/ANPR format
+# ("license_plate_snapshot"/"full_snapshot"/"vehicle_snapshot").
+_EVENT_IMAGE_FIELDS = {
+    IMAGE_KIND_PLATE: ("plate_image", "license_plate_snapshot"),
+    IMAGE_KIND_FULL: ("full_image", "full_snapshot", "vehicle_snapshot"),
+}
+
 # The camera deliverable is a 1080p JPEG; 8 MiB per image is a generous cap
 # that still protects the volume from abusive payloads.
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -50,17 +58,35 @@ def _decode_base64_image(value):
     return data
 
 
+def _is_image_placeholder(value):
+    """True for missing / camera placeholder values ('-', '--')."""
+    return not isinstance(value, str) or value.strip() in ("", "-", "--")
+
+
 def store_event_images(camera_key, payload):
     """Persist payload images to the snapshot volume.
+
+    Supports both camera payload generations:
+
+    * legacy LPR: ``plate_image`` / ``full_image``
+    * Regular (ANPR): ``license_plate_snapshot`` / ``full_snapshot`` /
+      ``vehicle_snapshot``
 
     Returns {"plate": relpath, "full": relpath} for the images that were
     stored. Individual malformed images are skipped (logged) so a camera
     firmware quirk never drops the analytics event itself.
     """
     stored = {}
-    for kind, field in ((IMAGE_KIND_PLATE, "plate_image"), (IMAGE_KIND_FULL, "full_image")):
-        raw_value = payload.get(field)
-        if not raw_value:
+
+    for kind, fields in _EVENT_IMAGE_FIELDS.items():
+        raw_value = None
+        for field in fields:
+            candidate = payload.get(field)
+            if not _is_image_placeholder(candidate):
+                raw_value = candidate
+                break
+
+        if raw_value is None:
             continue
 
         try:
@@ -85,7 +111,7 @@ def store_image(camera_key, raw_value, kind):
     Lenient by design: malformed images are logged and skipped (returns None)
     so the report itself is never dropped.
     """
-    if not raw_value:
+    if _is_image_placeholder(raw_value):
         return None
 
     try:
