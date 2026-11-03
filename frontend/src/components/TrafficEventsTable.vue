@@ -85,8 +85,10 @@ function openSnapshot(row) {
 
 <style scoped>
 .traffic-table__wrapper {
+  flex: 0 1 auto;
   width: 100%;
-  overflow-x: auto;
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 8px;
 }

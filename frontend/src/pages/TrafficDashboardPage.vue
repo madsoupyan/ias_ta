@@ -10,7 +10,8 @@ import { clearImageCache } from '../utils/imageCache.js'
 
 const POLL_INTERVAL_MS = 5000
 const HISTORY_INTERVAL_MS = 30000
-const PER_PAGE = 1
+// Starting point until each camera card reports how many rows it can display.
+const DEFAULT_PER_PAGE = 6
 
 const cameras = ref([])
 const camerasLoading = ref(true)
@@ -42,9 +43,9 @@ function ensureCameraState(key) {
   if (!cameraPages[key]) {
     cameraPages[key] = {
       page: 1,
-      perPage: PER_PAGE,
+      perPage: DEFAULT_PER_PAGE,
       items: [],
-      pagination: { page: 1, pages: 1, total: 0, perPage: PER_PAGE },
+      pagination: { page: 1, pages: 1, total: 0, perPage: DEFAULT_PER_PAGE },
       isLoading: false,
       error: '',
     }
@@ -171,6 +172,20 @@ async function handlePageChange(key, page) {
   await loadCameraEvents(key)
 }
 
+async function handlePerPageChange(key, perPage) {
+  const state = ensureCameraState(key)
+
+  if (!Number.isInteger(perPage) || perPage < 1 || perPage === state.perPage) {
+    return
+  }
+
+  // The card size dictates how many rows fit; restart from page 1 so the
+  // pagination stays valid.
+  state.perPage = perPage
+  state.page = 1
+  await loadCameraEvents(key, { silent: true })
+}
+
 function openSnapshot({ event, camera }) {
   snapshotModal.imagePath = event.full_image_url || event.plate_image_url || ''
   snapshotModal.title = event.plate ? `Vehicle ${event.plate}` : 'Vehicle snapshot'
@@ -264,6 +279,7 @@ onBeforeUnmount(() => {
           :error="cameraPages[camera.key]?.error || ''"
           @open-snapshot="openSnapshot"
           @update:page="handlePageChange(camera.key, $event)"
+          @update:per-page="handlePerPageChange(camera.key, $event)"
           @retry="loadCameraEvents(camera.key)"
         />
       </template>

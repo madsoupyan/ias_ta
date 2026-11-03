@@ -1,37 +1,107 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import VehicleSnapshotCard from './VehicleSnapshotCard.vue'
 import TrafficEventsTable from './TrafficEventsTable.vue'
 import PaginationControls from './PaginationControls.vue'
 import { formatRelativeTime } from '../utils/format.js'
+
+// The latest-snapshot panel is intentionally hidden on the dashboard so the
+// detection history can use the whole card. Flip this flag to bring it back:
+// the component, the camera image endpoints and the lightbox pipeline all
+// remain in place.
+const SHOW_LATEST_SNAPSHOT = false
 
 const props = defineProps({
   camera: { type: Object, required: true },
   events: { type: Array, default: () => [] },
   pagination: {
     type: Object,
-    default: () => ({ page: 1, perPage: 10, pages: 1, total: 0 }),
+    default: () => ({ page: 1, perPage: 6, pages: 1, total: 0 }),
   },
   isLoading: { type: Boolean, default: false },
   error: { type: String, default: '' },
 })
 
-const emit = defineEmits(['open-snapshot', 'update:page', 'retry'])
+const emit = defineEmits(['open-snapshot', 'update:page', 'update:per-page', 'retry'])
 
 const now = ref(Date.now())
 let clockTimer
+
+// --- Auto-sized detection history: request exactly as many rows as the card
+// can display so the dashboard never scrolls. --------------------------------
+const tableArea = ref(null)
+const rowsFit = ref(0)
+let resizeObserver
+let measureTimer
+
+function measureRows() {
+  const area = tableArea.value
+
+  if (!area) {
+    return
+  }
+
+  const header = area.querySelector('thead')
+  const dataRow = Array.from(area.querySelectorAll('tbody tr')).find(
+    (row) => !row.querySelector('.traffic-table__empty'),
+  )
+
+  const headerHeight = header ? header.getBoundingClientRect().height : 28
+  const rowHeight = dataRow ? dataRow.getBoundingClientRect().height : 41
+
+  if (!rowHeight) {
+    return
+  }
+
+  // Small buffer keeps the last row comfortably inside the card.
+  const fit = Math.max(1, Math.floor((area.clientHeight - headerHeight - 2) / rowHeight))
+
+  if (fit !== rowsFit.value) {
+    rowsFit.value = fit
+    emit('update:per-page', fit)
+  }
+}
+
+function scheduleMeasure() {
+  window.clearTimeout(measureTimer)
+  measureTimer = window.setTimeout(measureRows, 120)
+}
 
 onMounted(() => {
   clockTimer = window.setInterval(() => {
     now.value = Date.now()
   }, 30000)
+
+  // Synchronous first pass so the initial fetch already requests the right
+  // number of rows.
+  measureRows()
+
+  if (typeof ResizeObserver !== 'undefined' && tableArea.value) {
+    resizeObserver = new ResizeObserver(scheduleMeasure)
+    resizeObserver.observe(tableArea.value)
+  }
 })
 
 onBeforeUnmount(() => {
   if (clockTimer) {
     window.clearInterval(clockTimer)
   }
+  if (measureTimer) {
+    window.clearTimeout(measureTimer)
+  }
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+  }
 })
+
+// Re-measure once real rows have rendered (their height may differ from the
+// placeholder estimate).
+watch(
+  () => props.events,
+  () => {
+    void nextTick(measureRows)
+  },
+)
 
 const latestEvent = computed(() => props.camera?.latest_event || null)
 
@@ -88,6 +158,7 @@ function openSnapshot(event) {
     </header>
 
     <VehicleSnapshotCard
+      v-if="SHOW_LATEST_SNAPSHOT"
       :event="latestEvent"
       :is-loading="isLoading && !latestEvent"
       @open="openSnapshot"
@@ -101,13 +172,15 @@ function openSnapshot(event) {
         </span>
       </header>
 
-      <TrafficEventsTable
-        :rows="events"
-        :is-loading="isLoading"
-        :error="error"
-        @retry="emit('retry')"
-        @open-snapshot="openSnapshot"
-      />
+      <div ref="tableArea" class="camera-panel__table-area">
+        <TrafficEventsTable
+          :rows="events"
+          :is-loading="isLoading"
+          :error="error"
+          @retry="emit('retry')"
+          @open-snapshot="openSnapshot"
+        />
+      </div>
 
       <PaginationControls
         :page="pagination.page"
@@ -226,9 +299,21 @@ function openSnapshot(event) {
 
 .camera-panel__history {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
+}
+
+.camera-panel__table-area {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.camera-panel__history .pagination {
+  margin-top: auto;
 }
 
 .camera-panel__history-header {

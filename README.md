@@ -6,16 +6,18 @@ match the iAS (Integrated Automation System) product family.
 Each camera posts its license-plate recognition payload over HTTP; this stack
 stores the events and snapshots, then serves a live dashboard with:
 
-- **Two cameras side by side** — latest vehicle snapshot (top) and detection
-  history (bottom) per camera, on a single page.
+- **Two cameras side by side** — detection history per camera, auto-sized to
+  fill the card. (The latest-snapshot panel is intentionally hidden for now;
+  flip `SHOW_LATEST_SNAPSHOT` in `CameraTrafficPanel.vue` to bring it back —
+  its component and the image pipeline remain in place.)
 - **Vehicle counting card** — per-lane counts and the day's total, from the
   camera's dedicated vehicle-counting HTTP POST.
 - **Counting history chart** — stacked hourly (adaptive) bars per lane plus a
   total trend line, with 5m…1y presets and a custom range.
 - Live auto-refresh every 5 seconds (pauses while the tab is hidden).
-- Snapshot lightbox — click any image to view the full 1080p frame.
-- Paginated history (one record at a time, newest first): license plate,
-  snapshot, vehicle type, date & time.
+- Snapshot lightbox — click any history thumbnail to view the full frame.
+- Paginated history (as many rows as the card fits, newest first): license
+  plate, snapshot, vehicle type, date & time.
 - Username/password authentication with **Administrator** and **Viewer** roles
   and a user management page.
 - Dark / light theme. The dashboard fits a single screen on 1200px+ viewports.
