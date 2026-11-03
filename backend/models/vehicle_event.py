@@ -33,6 +33,10 @@ class VehicleEvent(db.Model):
     direction = db.Column(db.String(64), nullable=True)
     detection_region = db.Column(db.String(64), nullable=True)
     region = db.Column(db.String(120), nullable=True)
+    # Real-time ANPR payloads carry the counting region as "lane_no." plus an
+    # optional custom name; legacy LPR payloads have neither.
+    lane_index = db.Column(db.Integer, nullable=True)
+    lane_name = db.Column(db.String(120), nullable=True)
     resolution_width = db.Column(db.Integer, nullable=True)
     resolution_height = db.Column(db.Integer, nullable=True)
     coordinate_x1 = db.Column(db.Integer, nullable=True)

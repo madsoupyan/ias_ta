@@ -17,7 +17,7 @@ stores the events and snapshots, then serves a live dashboard with:
 - Live auto-refresh every 5 seconds (pauses while the tab is hidden).
 - Snapshot lightbox — click any history thumbnail to view the full frame.
 - Paginated history (as many rows as the card fits, newest first): license
-  plate, snapshot, vehicle type, date & time.
+  plate, snapshot, vehicle type, lane, date & time.
 - Username/password authentication with **Administrator** and **Viewer** roles
   and a user management page.
 - Dark / light theme. The dashboard fits a single screen on 1200px+ viewports.
@@ -200,9 +200,11 @@ camera reset its counters (midnight) and contributes its full new value.
 - `cameras` — registry synced from environment variables.
 - `vehicle_events` — one row per detection: all camera payload fields
   (plate, type, vehicle type/brand/colour, speed, direction, coordinates,
-  confidence, timestamps) plus paths to the stored plate crop / full frame
-  JPEGs under `/data/snapshots/<camera>/<yyyy>/<mm>/<dd>/`. Both the legacy
-  LPR and the Regular (ANPR) field names are mapped.
+  confidence, lane, timestamps) plus paths to the stored plate crop / full
+  frame JPEGs under `/data/snapshots/<camera>/<yyyy>/<mm>/<dd>/`. Both the
+  legacy LPR and the Regular (ANPR) field names are mapped; the lane column
+  shows the dashboard lane (mapped via `CAMERA_x_LANES`, falling back to the
+  camera's own `custom_lane_name`, then `--` for legacy payloads).
 - `vehicle_count_reports` — one row per counting sample or window, unique per
   camera/sample time (idempotent retries); `count_mode` records whether the
   payload was a windowed report or a cumulative real-time sample.

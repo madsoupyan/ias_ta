@@ -31,6 +31,9 @@ def test_regular_payload_with_rule_metadata_is_stored_as_event(app, client):
         assert event.direction == "Approach"
         assert event.confidence == "0.28"  # payload "plate_confidence"
         assert event.device == "Traffic Sensing Camera"  # payload "device_name"
+        # Lane data from "lane_no." / "custom_lane_name"
+        assert event.lane_index == 1
+        assert event.lane_name == "Lane1"
 
         # Snapshots mapped from the Regular field names
         plate_path = resolve_snapshot_path(event.plate_image_path)
@@ -203,3 +206,32 @@ def test_prune_junk_events_removes_miscounted_rows(app, client):
         remaining = VehicleEvent.query.all()
         assert len(remaining) == 1
         assert remaining[0].id == keeper.get_json()["event_id"]
+
+
+def test_event_lane_labels_in_api(app, client, admin_token):
+    """Lane labels map through CAMERA_x_LANES; legacy events show none."""
+    from tests.helpers import CAMERA_2_INGEST_URL, auth_headers, sample_payload
+
+    # camera-1 lane 1 -> global Lane 1
+    client.post(CAMERA_1_INGEST_URL, json=sample_regular_payload(lane_no="1"))
+    # camera-2 lane 1 -> global Lane 3 (CAMERA_2_LANES=3,4,5)
+    client.post(
+        CAMERA_2_INGEST_URL,
+        json=sample_regular_payload(plate="LANE002", lane_no="1"),
+    )
+    # legacy LPR payloads carry no lane data
+    client.post(CAMERA_1_INGEST_URL, json=sample_payload(plate="LEGACY1"))
+
+    headers = auth_headers(admin_token)
+
+    camera_1 = client.get("/api/cameras/camera-1/events", headers=headers).get_json()
+    by_plate = {item["plate"]: item for item in camera_1["items"]}
+    assert by_plate["BPK1131B"]["lane_label"] == "Lane 1"
+    assert by_plate["BPK1131B"]["lane_index"] == 1
+    assert by_plate["BPK1131B"]["lane_name"] == "Lane1"
+    assert by_plate["LEGACY1"]["lane_label"] is None
+    assert by_plate["LEGACY1"]["lane_index"] is None
+
+    camera_2 = client.get("/api/cameras/camera-2/events", headers=headers).get_json()
+    assert camera_2["items"][0]["lane_label"] == "Lane 3"
+    assert camera_2["items"][0]["lane_index"] == 1

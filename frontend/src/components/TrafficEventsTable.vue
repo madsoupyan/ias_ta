@@ -25,24 +25,25 @@ function openSnapshot(row) {
           <th scope="col" class="traffic-table__col-plate">License plate</th>
           <th scope="col" class="traffic-table__col-snapshot">Snapshot</th>
           <th scope="col" class="traffic-table__col-vehicle">Vehicle type</th>
+          <th scope="col" class="traffic-table__col-lane">Lane</th>
           <th scope="col" class="traffic-table__col-time">Date &amp; time</th>
         </tr>
       </thead>
       <tbody>
         <tr v-if="isLoading && !rows.length">
-          <td class="traffic-table__empty" colspan="4">
+          <td class="traffic-table__empty" colspan="5">
             <i class="bi-arrow-repeat traffic-table__spin" aria-hidden="true" />
             Loading detection history...
           </td>
         </tr>
         <tr v-else-if="error && !rows.length">
-          <td class="traffic-table__empty traffic-table__empty--error" colspan="4">
+          <td class="traffic-table__empty traffic-table__empty--error" colspan="5">
             <i class="bi-exclamation-triangle" aria-hidden="true" />
             {{ error }}
           </td>
         </tr>
         <tr v-else-if="!rows.length">
-          <td class="traffic-table__empty" colspan="4">
+          <td class="traffic-table__empty" colspan="5">
             <i class="bi-inbox" aria-hidden="true" />
             No vehicle detections recorded yet.
           </td>
@@ -67,6 +68,15 @@ function openSnapshot(row) {
             <span v-else class="traffic-table__muted">--</span>
           </td>
           <td>{{ formatValue(row.vehicle_type) }}</td>
+          <td class="traffic-table__lane">
+            <span
+              v-if="row.lane_label"
+              :title="row.lane_name && row.lane_name !== row.lane_label ? `Camera lane: ${row.lane_name}` : undefined"
+            >
+              {{ row.lane_label }}
+            </span>
+            <span v-else class="traffic-table__muted">--</span>
+          </td>
           <td class="traffic-table__time">
             <time
               v-if="row.event_time"
@@ -132,10 +142,11 @@ function openSnapshot(row) {
   background-color: var(--surface-hover-strong);
 }
 
-.traffic-table__col-plate { width: 22%; }
-.traffic-table__col-snapshot { width: 20%; }
-.traffic-table__col-vehicle { width: 18%; }
-.traffic-table__col-time { width: 40%; }
+.traffic-table__col-plate { width: 20%; }
+.traffic-table__col-snapshot { width: 19%; }
+.traffic-table__col-vehicle { width: 16%; }
+.traffic-table__col-lane { width: 15%; }
+.traffic-table__col-time { width: 30%; }
 
 .traffic-table__plate {
   color: var(--accent-text-hover);
@@ -173,13 +184,32 @@ function openSnapshot(row) {
 .traffic-table__thumb :deep(.authenticated-image__state) {
   width: 54px;
   height: 30px;
+  min-width: 0;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
   font-size: 9px;
+}
+
+.traffic-table__thumb :deep(.authenticated-image__state span) {
+  display: none;
+}
+
+.traffic-table__thumb :deep(.authenticated-image__state i) {
+  font-size: 14px;
 }
 
 .traffic-table__time {
   color: var(--text-soft);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.traffic-table__lane {
+  color: var(--text-soft);
+  font-size: 11px;
   white-space: nowrap;
 }
 

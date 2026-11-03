@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from flask import current_app
+
 from extensions import db
 from models import VehicleEvent
 from services import image_service
@@ -36,6 +38,43 @@ def _event_order(query):
     )
 
 
+def _lane_index(payload):
+    """Lane index from the real-time payload keys ("lane_no." and variants)."""
+    for key in ("lane_no.", "lane_no", "lane_number.", "lane_number"):
+        value = payload.get(key)
+        if value not in (None, ""):
+            index = to_int(value)
+            return index if index is not None and index >= 1 else None
+    return None
+
+
+def _lane_label(event):
+    """Dashboard lane label for an event ("Lane 3"), or a raw fallback.
+
+    The camera's lane position is mapped through CAMERA_x_LANES so the history
+    matches the counting card's numbering; unmapped lanes fall back to the
+    camera's own name, then to the raw index.
+    """
+    if event.lane_index is None and not event.lane_name:
+        return None
+
+    camera_key = event.camera.key if event.camera else None
+
+    if camera_key and event.lane_index:
+        for camera in current_app.config.get("CAMERAS", []):
+            if camera.get("key") != camera_key:
+                continue
+            lanes = camera.get("lanes", ())
+            if 1 <= event.lane_index <= len(lanes):
+                return f"Lane {lanes[event.lane_index - 1]}"
+
+    if event.lane_name:
+        return event.lane_name
+    if event.lane_index:
+        return f"Lane {event.lane_index}"
+    return None
+
+
 def record_event(camera, payload):
     """Persist an ingested camera event plus its snapshots.
 
@@ -55,6 +94,8 @@ def record_event(camera, payload):
         direction=optional_str(payload.get("direction"), 64),
         detection_region=clean_str(payload.get("detection_region"), 64),
         region=clean_str(payload.get("region"), 120),
+        lane_index=_lane_index(payload),
+        lane_name=clean_str(payload.get("custom_lane_name"), 120),
         resolution_width=to_int(payload.get("resolution_width")),
         resolution_height=to_int(payload.get("resolution_height")),
         coordinate_x1=to_int(payload.get("coordinate_x1")),
@@ -113,6 +154,9 @@ def serialize_event(event):
         "vehicle_brand": event.vehicle_brand,
         "speed": event.speed,
         "direction": event.direction,
+        "lane_index": event.lane_index,
+        "lane_name": event.lane_name,
+        "lane_label": _lane_label(event),
         "event_time": event.event_time.isoformat(timespec="milliseconds")
         if event.event_time
         else None,

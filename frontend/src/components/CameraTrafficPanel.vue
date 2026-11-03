@@ -42,12 +42,16 @@ function measureRows() {
   }
 
   const header = area.querySelector('thead')
-  const dataRow = Array.from(area.querySelectorAll('tbody tr')).find(
+  const dataRows = Array.from(area.querySelectorAll('tbody tr')).filter(
     (row) => !row.querySelector('.traffic-table__empty'),
   )
 
   const headerHeight = header ? header.getBoundingClientRect().height : 28
-  const rowHeight = dataRow ? dataRow.getBoundingClientRect().height : 41
+  // Tallest rendered row: guarantees the requested row count never overflows
+  // the card (rows are uniform in normal operation, so this is exact).
+  const rowHeight = dataRows.length
+    ? Math.max(...dataRows.map((row) => row.getBoundingClientRect().height))
+    : 41
 
   if (!rowHeight) {
     return
