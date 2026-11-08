@@ -561,12 +561,24 @@ def history_counts(from_dt, to_dt, bucket_key):
     report_time = _report_time_column()
     bucket_expr = _bucket_index_expression(report_time, size)
 
+    # Query for total vehicle counts and individual vehicle type counts
     rows = (
         db.session.query(
             bucket_expr.label("bucket_index"),
             VehicleCountReport.camera_id,
             VehicleCountLaneCount.lane_index,
             func.sum(VehicleCountLaneCount.total_vehicle),
+            # Vehicle type counts
+            func.sum(VehicleCountLaneCount.car).label("car_total"),
+            func.sum(VehicleCountLaneCount.motorbike).label("motorbike_total"),
+            func.sum(VehicleCountLaneCount.bus).label("bus_total"),
+            func.sum(VehicleCountLaneCount.truck).label("truck_total"),
+            func.sum(VehicleCountLaneCount.van).label("van_total"),
+            func.sum(VehicleCountLaneCount.suv).label("suv_total"),
+            func.sum(VehicleCountLaneCount.fire_engine).label("fire_engine_total"),
+            func.sum(VehicleCountLaneCount.ambulance).label("ambulance_total"),
+            func.sum(VehicleCountLaneCount.bicycle).label("bicycle_total"),
+            func.sum(VehicleCountLaneCount.other).label("other_total"),
         )
         .join(
             VehicleCountLaneCount,
@@ -592,7 +604,7 @@ def history_counts(from_dt, to_dt, bucket_key):
     camera_keys = _camera_keys()
     lane_values = {lane["lane"]: [0] * len(bucket_starts) for lane in lanes_config}
 
-    for bucket_value, camera_id, lane_index, lane_total in rows:
+    for bucket_value, camera_id, lane_index, lane_total, car_total, motorbike_total, bus_total, truck_total, van_total, suv_total, fire_engine_total, ambulance_total, bicycle_total, other_total in rows:
         position = position_by_index.get(int(bucket_value))
         if position is None:
             continue
@@ -600,6 +612,26 @@ def history_counts(from_dt, to_dt, bucket_key):
         if global_lane not in lane_values:
             continue
         lane_values[global_lane][position] += int(lane_total or 0)
+        
+        # Collect vehicle type data
+        if position is not None and global_lane in lane_values:
+            # Initialize vehicle types arrays if needed
+            if len(vehicle_types["car"]) <= position:
+                for vtype in vehicle_types:
+                    while len(vehicle_types[vtype]) <= position:
+                        vehicle_types[vtype].append(0)
+            
+            # Update vehicle type counts
+            vehicle_types["car"][position] += int(car_total or 0)
+            vehicle_types["motorbike"][position] += int(motorbike_total or 0)
+            vehicle_types["bus"][position] += int(bus_total or 0)
+            vehicle_types["truck"][position] += int(truck_total or 0)
+            vehicle_types["van"][position] += int(van_total or 0)
+            vehicle_types["suv"][position] += int(suv_total or 0)
+            vehicle_types["fire_engine"][position] += int(fire_engine_total or 0)
+            vehicle_types["ambulance"][position] += int(ambulance_total or 0)
+            vehicle_types["bicycle"][position] += int(bicycle_total or 0)
+            vehicle_types["other"][position] += int(other_total or 0)
 
     # The range is inclusive of `to`; when `to` sits exactly on a bucket
     # boundary and that final bucket is empty (typical for aligned report
@@ -639,4 +671,16 @@ def history_counts(from_dt, to_dt, bucket_key):
         ],
         "grand_total": sum(lane["total"] for lane in lanes),
         "has_data": bool(rows),
+        "vehicle_types": {
+            "car": [],
+            "motorbike": [],
+            "bus": [],
+            "truck": [],
+            "van": [],
+            "suv": [],
+            "fire_engine": [],
+            "ambulance": [],
+            "bicycle": [],
+            "other": [],
+        }
     }
