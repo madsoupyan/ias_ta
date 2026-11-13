@@ -34,7 +34,8 @@ const props = defineProps({
   lanes: { type: Array, default: () => [] },
   totalData: { type: Array, default: () => [] },
   bucketKey: { type: String, default: '1h' },
-  selectedVehicleType: { type: String, default: 'all' },
+  selectedVehicleTypes: { type: Array, default: () => ['all'] },
+  selectedLanes: { type: Array, default: () => ['all'] },
 })
 
 const canvas = ref(null)
@@ -85,12 +86,32 @@ function buildChart() {
   const strong = cssVar('--text', '#ffffff')
   const panel = cssVar('--surface-raised', '#1d1d1f')
 
-  const datasets = props.lanes.map((lane, index) => {
-    const laneData = props.selectedVehicleType === 'all'
-      ? lane.data
-      : (lane.vehicle_types?.[props.selectedVehicleType] || [])
+  const datasets = []
 
-    return {
+  props.lanes.forEach((lane, index) => {
+    const showAllLanes = props.selectedLanes.includes('all')
+    const isLaneSelected = showAllLanes || props.selectedLanes.includes(lane.lane)
+    if (!isLaneSelected) return
+
+    // Calculate data based on selected vehicle types (summing if multiple are checked)
+    let laneData = []
+    const showAllTypes = props.selectedVehicleTypes.includes('all')
+
+    if (showAllTypes) {
+      laneData = lane.data
+    } else {
+      const bucketLength = props.buckets.length
+      laneData = new Array(bucketLength).fill(0)
+      
+      props.selectedVehicleTypes.forEach((vtype) => {
+        const vtypeSeries = lane.vehicle_types?.[vtype] || []
+        for (let i = 0; i < bucketLength; i++) {
+          laneData[i] += (vtypeSeries[i] || 0)
+        }
+      })
+    }
+
+    datasets.push({
       type: 'bar',
       label: lane.name,
       data: laneData,
@@ -100,21 +121,27 @@ function buildChart() {
       borderRadius: 2,
       barPercentage: 0.92,
       categoryPercentage: 0.9,
-    }
+    })
   })
 
-  datasets.push({
-    type: 'line',
-    label: 'Total',
-    data: props.totalData,
-    borderColor: strong,
-    backgroundColor: 'transparent',
-    borderWidth: 2,
-    pointRadius: 0,
-    pointHoverRadius: 3,
-    tension: 0.25,
-    order: 0,
-  })
+  // Show Total line if 'all' or 'total' is included in selectedLanes, and 'all' types is selected
+  const showAllLanes = props.selectedLanes.includes('all')
+  const showTotalLine = (showAllLanes || props.selectedLanes.includes('total')) && props.selectedVehicleTypes.includes('all')
+  
+  if (showTotalLine) {
+    datasets.push({
+      type: 'line',
+      label: 'Total',
+      data: props.totalData,
+      borderColor: strong,
+      backgroundColor: 'transparent',
+      borderWidth: 2,
+      pointRadius: 0,
+      pointHoverRadius: 3,
+      tension: 0.25,
+      order: 0,
+    })
+  }
 
   chart = new Chart(canvas.value.getContext('2d'), {
     type: 'bar',
@@ -144,13 +171,7 @@ function buildChart() {
       },
       plugins: {
         legend: {
-          labels: {
-            color: strong,
-            boxWidth: 10,
-            boxHeight: 10,
-            usePointStyle: true,
-            font: { family: "'Space Grotesk', sans-serif", size: 11 },
-          },
+          display: false,
         },
         tooltip: {
           backgroundColor: panel,
@@ -168,7 +189,7 @@ function buildChart() {
 }
 
 watch(
-  () => [props.buckets, props.lanes, props.totalData, props.bucketKey, props.selectedVehicleType],
+  () => [props.buckets, props.lanes, props.totalData, props.bucketKey, props.selectedVehicleTypes, props.selectedLanes],
   () => buildChart(),
   { deep: true },
 )
