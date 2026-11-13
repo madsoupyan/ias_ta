@@ -17,7 +17,6 @@ const scale = ref(1)
 const translateX = ref(0)
 const translateY = ref(0)
 const isDragging = ref(false)
-const hasMoved = ref(false)
 const startX = ref(0)
 const startY = ref(0)
 
@@ -45,14 +44,12 @@ function handleWheel(e) {
 function startDrag(e) {
   if (scale.value <= 1) return
   isDragging.value = true
-  hasMoved.value = false
   startX.value = e.clientX - translateX.value
   startY.value = e.clientY - translateY.value
 }
 
 function onDrag(e) {
   if (!isDragging.value) return
-  hasMoved.value = true
   translateX.value = e.clientX - startX.value
   translateY.value = e.clientY - startY.value
 }
@@ -69,11 +66,10 @@ function resetZoom(e) {
 }
 
 function openSnapshot() {
-  // Only open modal if we didn't drag around and are at 1x zoom
-  if (props.event && scale.value === 1 && !hasMoved.value) {
+  // Open modal if we are at 1x zoom
+  if (props.event && scale.value === 1) {
     emit('open', props.event)
   }
-  hasMoved.value = false
 }
 </script>
 
@@ -83,13 +79,17 @@ function openSnapshot() {
       class="snapshot-card__frame"
       :class="{ 'snapshot-card__frame--clickable': hasImage }"
       @click="openSnapshot"
-      @wheel="handleWheel"
-      @mousedown="startDrag"
-      @mousemove="onDrag"
-      @mouseup="stopDrag"
-      @mouseleave="stopDrag"
     >
-      <div v-if="hasImage" class="snapshot-card__image-container" :style="imageTransformStyle">
+      <div
+        v-if="hasImage"
+        class="snapshot-card__image-container"
+        :style="imageTransformStyle"
+        @wheel.stop="handleWheel"
+        @mousedown.stop="startDrag"
+        @mousemove.stop="onDrag"
+        @mouseup.stop="stopDrag"
+        @mouseleave="stopDrag"
+      >
         <AuthenticatedImage
           :src="event.full_image_url"
           :alt="`Latest vehicle snapshot ${formatValue(event.plate)}`"
