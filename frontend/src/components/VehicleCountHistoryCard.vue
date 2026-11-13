@@ -26,6 +26,7 @@ const RANGES = [
 
 const selectedRange = ref('1d')
 const selectedVehicleType = ref('all')
+const selectedLane = ref('all')
 const customFrom = ref('')
 const customTo = ref('')
 const customError = ref('')
@@ -66,6 +67,10 @@ function selectRange(key) {
 
 function selectVehicleType(key) {
   selectedVehicleType.value = key
+}
+
+function selectLane(laneKey) {
+  selectedLane.value = selectedLane.value === laneKey ? 'all' : laneKey
 }
 
 function applyCustom() {
@@ -128,41 +133,55 @@ function applyCustom() {
       <span v-if="customError" class="count-history__custom-error">{{ customError }}</span>
     </div>
 
-    <!-- Lanes Summary / Selectors -->
-    <div class="count-history__summary" aria-label="Totals for the selected range">
-      <template v-if="lanes.length">
-        <span v-for="lane in lanes" :key="lane.lane" class="count-history__chip">
-          <span class="count-history__dot" :style="{ backgroundColor: laneColor(lane.lane) }" aria-hidden="true" />
-          {{ lane.name }}
-          <strong>{{ laneTotals.find((item) => item.lane === lane.lane)?.count ?? 0 }}</strong>
-        </span>
-      </template>
-      <span v-else class="count-history__chip count-history__chip--muted">No lanes configured</span>
-      <span class="count-history__chip count-history__chip--total">
-        Total
-        <strong>{{ grandTotal }}</strong>
-      </span>
-    </div>
+    <!-- Inline Filter Groups with Vehicle Types Anchored to the Right -->
+    <div class="count-history__filters" aria-label="Counting filters">
+      <!-- Lane & Total Selectors Group -->
+      <div class="count-history__filter-group" aria-label="Lanes filter">
+        <template v-if="lanes.length">
+          <span
+            v-for="lane in lanes"
+            :key="lane.lane"
+            class="count-history__chip count-history__vtype-chip"
+            :class="{ 'count-history__chip--active': selectedLane === lane.lane }"
+            @click="selectLane(lane.lane)"
+          >
+            <span class="count-history__dot" :style="{ backgroundColor: laneColor(lane.lane) }" aria-hidden="true" />
+            {{ lane.name }}
+            <strong>{{ laneTotals.find((item) => item.lane === lane.lane)?.count ?? 0 }}</strong>
+          </span>
+        </template>
+        <span v-else class="count-history__chip count-history__chip--muted">No lanes configured</span>
 
-    <!-- Vehicle Types Selectors Row -->
-    <div class="count-history__summary count-history__vtypes" aria-label="Vehicle type filters">
-      <span
-        class="count-history__chip count-history__vtype-chip"
-        :class="{ 'count-history__chip--active': selectedVehicleType === 'all' }"
-        @click="selectVehicleType('all')"
-      >
-        All Types
-      </span>
-      <span
-        v-for="vt in vehicleTypes"
-        :key="vt.key"
-        class="count-history__chip count-history__vtype-chip"
-        :class="{ 'count-history__chip--active': selectedVehicleType === vt.key }"
-        @click="selectVehicleType(vt.key)"
-      >
-        {{ vt.name }}
-        <strong>{{ vt.total }}</strong>
-      </span>
+        <span
+          class="count-history__chip count-history__vtype-chip count-history__chip--total"
+          :class="{ 'count-history__chip--active': selectedLane === 'total' }"
+          @click="selectLane('total')"
+        >
+          Total
+          <strong>{{ grandTotal }}</strong>
+        </span>
+      </div>
+
+      <!-- Vehicle Type Selectors Group (Anchored Right) -->
+      <div class="count-history__filter-group count-history__filter-group--right" aria-label="Vehicle type filters">
+        <span
+          class="count-history__chip count-history__vtype-chip"
+          :class="{ 'count-history__chip--active': selectedVehicleType === 'all' }"
+          @click="selectVehicleType('all')"
+        >
+          All Types
+        </span>
+        <span
+          v-for="vt in vehicleTypes"
+          :key="vt.key"
+          class="count-history__chip count-history__vtype-chip"
+          :class="{ 'count-history__chip--active': selectedVehicleType === vt.key }"
+          @click="selectVehicleType(vt.key)"
+        >
+          {{ vt.name }}
+          <strong>{{ vt.total }}</strong>
+        </span>
+      </div>
     </div>
 
     <div class="count-history__chart">
@@ -173,6 +192,7 @@ function applyCustom() {
         :total-data="totalData"
         :bucket-key="bucketKey"
         :selected-vehicle-type="selectedVehicleType"
+        :selected-lane="selectedLane"
       />
       <div v-else class="count-history__empty">
         <i class="bi-bar-chart-line" aria-hidden="true" />
@@ -318,10 +338,24 @@ function applyCustom() {
   color: var(--danger-text);
 }
 
-.count-history__summary {
+.count-history__filters {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.count-history__filter-group {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  align-items: center;
+}
+
+.count-history__filter-group--right {
+  margin-left: auto;
+  justify-content: flex-end;
 }
 
 .count-history__chip {
@@ -366,7 +400,12 @@ function applyCustom() {
 }
 
 .count-history__chip--total {
+  background-color: var(--surface-raised);
+}
+
+.count-history__chip--total.count-history__chip--active {
   background-color: var(--accent-bg);
+  border-color: var(--accent);
   color: var(--accent-text);
 }
 
