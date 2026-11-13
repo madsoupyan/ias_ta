@@ -17,6 +17,7 @@ const scale = ref(1)
 const translateX = ref(0)
 const translateY = ref(0)
 const isDragging = ref(false)
+const hasMoved = ref(false)
 const startX = ref(0)
 const startY = ref(0)
 
@@ -31,10 +32,9 @@ function handleWheel(e) {
 
   const zoomFactor = 0.15
   let newScale = e.deltaY < 0 ? scale.value + zoomFactor : scale.value - zoomFactor
-  newScale = Math.max(1, Math.min(newScale, 5)) // Zoom between 1x and 5x
+  newScale = Math.max(1, Math.min(newScale, 5))
 
   if (newScale === 1) {
-    // Reset position when zoomed back out fully
     translateX.value = 0
     translateY.value = 0
   }
@@ -45,14 +45,16 @@ function handleWheel(e) {
 function startDrag(e) {
   if (scale.value <= 1) return
   isDragging.value = true
+  hasMoved.value = false
   startX.value = e.clientX - translateX.value
   startY.value = e.clientY - translateY.value
 }
 
 function onDrag(e) {
   if (!isDragging.value) return
-  translateX.value = (e.clientX - startX.value)
-  translateY.value = (e.clientY - startY.value)
+  hasMoved.value = true
+  translateX.value = e.clientX - startX.value
+  translateY.value = e.clientY - startY.value
 }
 
 function stopDrag() {
@@ -67,9 +69,11 @@ function resetZoom(e) {
 }
 
 function openSnapshot() {
-  if (props.event && scale.value === 1) {
+  // Only open modal if we didn't drag around and are at 1x zoom
+  if (props.event && scale.value === 1 && !hasMoved.value) {
     emit('open', props.event)
   }
+  hasMoved.value = false
 }
 </script>
 
@@ -102,7 +106,7 @@ function openSnapshot() {
         </span>
       </div>
 
-      <!-- Reset Zoom Button (appears when zoomed in) -->
+      <!-- Reset Zoom Button -->
       <button
         v-if="hasImage && scale > 1"
         type="button"
@@ -229,6 +233,7 @@ function openSnapshot() {
   position: absolute;
   right: 10px;
   bottom: 10px;
+/************************************************************/
   display: inline-flex;
   align-items: center;
   gap: 6px;
