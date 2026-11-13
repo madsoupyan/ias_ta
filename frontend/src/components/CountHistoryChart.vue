@@ -39,6 +39,7 @@ const props = defineProps({
 })
 
 const canvas = ref(null)
+const tooltipElRef = ref(null)
 let chart
 
 function cssVar(name, fallback) {
@@ -69,6 +70,73 @@ function labelFor(iso) {
   }
 
   return `${pad(date.getDate())} ${month}`
+}
+
+// Custom external tooltip handler to avoid clipping and allow CSS columns
+const externalTooltipHandler = (context) => {
+  const { chart, tooltip } = context
+  let tooltipEl = tooltipElRef.value
+
+  if (!tooltipEl) return
+
+  // Hide if no tooltip
+  if (tooltip.opacity === 0) {
+    tooltipEl.style.opacity = 0
+    return
+  }
+
+  // Set Text / Content
+  if (tooltip.body) {
+    const dataIndex = tooltip.dataPoints[0].dataIndex
+    const timestampLabel = tooltip.title[0] || ''
+
+    let innerHtml = `<div class="chart-tooltip__title">${timestampLabel}</div>`
+
+    tooltip.dataPoints.forEach((point) => {
+      const dataset = chart.data.datasets[point.datasetIndex]
+      
+      if (dataset.label === 'Total') {
+        innerHtml += `<div class="chart-tooltip__total">Total: <strong>${point.parsed.y}</strong></div>`
+        return
+      }
+
+      const lane = dataset.rawLane
+      if (!lane || !lane.vehicle_types) return
+
+      innerHtml += `
+        <div class="chart-tooltip__lane-section">
+          <div class="chart-tooltip__lane-header">
+            <span class="chart-tooltip__dot" style="background-color: ${dataset.backgroundColor}"></span>
+            <span>${dataset.label}</span>
+            <span class="chart-tooltip__lane-total">${point.parsed.y}</span>
+          </div>
+          <div class="chart-tooltip__grid">
+      `
+
+      for (const [vtKey, vtSeries] of Object.entries(lane.vehicle_types)) {
+        const count = vtSeries[dataIndex] || 0
+        const formattedName = vtKey.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+        innerHtml += `
+          <div class="chart-tooltip__item">
+            <span class="chart-tooltip__key">${formattedName}:</span>
+            <span class="chart-tooltip__val">${count}</span>
+          </div>
+        `
+      }
+
+      innerHtml += `</div></div>`
+    })
+
+    tooltipEl.innerHTML = innerHtml
+  }
+
+  const { offsetLeft: positionX, offsetTop: positionY } = chart.canvas
+
+  // Position and display
+  tooltipEl.style.opacity = 1
+  tooltipEl.style.left = positionX + tooltip.caretX + 'px'
+  tooltipEl.style.top = positionY + tooltip.caretY + 'px'
+  tooltipEl.style.transform = 'translate(-50%, -105%)'
 }
 
 function buildChart() {
@@ -173,53 +241,8 @@ function buildChart() {
           display: false,
         },
         tooltip: {
-          backgroundColor: panel,
-          titleColor: strong,
-          bodyColor: tick,
-          borderColor: grid,
-          borderWidth: 1,
-          padding: 12,
-          titleFont: { family: "'Space Grotesk', sans-serif", weight: '700' },
-          bodyFont: { family: "'Space Grotesk', sans-serif", size: 11 },
-          callbacks: {
-            label: function(context) {
-              const dataset = context.chart.data.datasets[context.datasetIndex]
-              
-              if (dataset.label === 'Total') {
-                return `Total: ${context.parsed.y}`
-              }
-
-              const lane = dataset.rawLane
-              const dataIndex = context.dataIndex
-
-              if (!lane || !lane.vehicle_types) {
-                return `${dataset.label}: ${context.parsed.y}`
-              }
-
-              const entries = Object.entries(lane.vehicle_types)
-              const formattedLines = [`[${dataset.label}] Total: ${context.parsed.y}`]
-              
-              // Group vehicle types into pairs side-by-side to overflow sideways instead of long vertical columns
-              for (let i = 0; i < entries.length; i += 2) {
-                const [k1, s1] = entries[i]
-                const name1 = k1.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
-                const val1 = s1[dataIndex] || 0
-
-                let pairStr = `${name1}: ${val1}`
-
-                if (i + 1 < entries.length) {
-                  const [k2, s2] = entries[i + 1]
-                  const name2 = k2.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
-                  const val2 = s2[dataIndex] || 0
-                  pairStr = `${name1.padEnd(10)}: ${String(val1).padEnd(4)}  |  ${name2.padEnd(10)}: ${val2}`
-                }
-
-                formattedLines.push(pairStr)
-              }
-
-              return formattedLines
-            }
-          }
+          enabled: false, // Disable default canvas tooltip
+          external: externalTooltipHandler,
         },
       },
     },
@@ -247,6 +270,8 @@ onBeforeUnmount(() => {
 <template>
   <div class="count-chart">
     <canvas ref="canvas" aria-label="Historical vehicle counts per lane" />
+    <!-- External Tooltip Container (Overflows safely without canvas clipping) -->
+    <div ref="tooltipElRef" class="chart-tooltip"></div>
   </div>
 </template>
 
@@ -261,5 +286,79 @@ onBeforeUnmount(() => {
 .count-chart canvas {
   width: 100% !important;
   height: 100% !important;
+}
+
+/* External HTML Tooltip Styling */
+.chart-tooltip {
+  position: absolute;
+  background: var(--surface-raised, #1d1d1f);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  color: var(--text, #ffffff);
+  padding: 10px 12px;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  opacity: 0;
+  z-index: 9999;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  min-width: 260px;
+}
+
+.chart-tooltip__title {
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  padding-bottom: 4px;
+  color: var(--text, #ffffff);
+}
+
+.chart-tooltip__total {
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.chart-tooltip__lane-section {
+  margin-top: 6px;
+}
+
+.chart-tooltip__lane-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: var(--text, #ffffff);
+}
+
+.chart-tooltip__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.chart-tooltip__lane-total {
+  margin-left: auto;
+  opacity: 0.8;
+}
+
+/* Multi-column grid so all vehicle types display side-by-side cleanly */
+.chart-tooltip__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+
+.chart-tooltip__item {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted, #a3a3a6);
+}
+
+.chart-tooltip__val {
+  font-weight: 600;
+  color: var(--text, #ffffff);
 }
 </style>
