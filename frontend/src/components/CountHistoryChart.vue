@@ -120,7 +120,6 @@ function buildChart() {
       borderRadius: 2,
       barPercentage: 0.92,
       categoryPercentage: 0.9,
-      // Attach raw lane object and vehicle types for custom tooltips
       rawLane: lane,
     })
   })
@@ -181,12 +180,11 @@ function buildChart() {
           borderWidth: 1,
           padding: 12,
           titleFont: { family: "'Space Grotesk', sans-serif", weight: '700' },
-          bodyFont: { family: "'Space Grotesk', sans-serif" },
+          bodyFont: { family: "'Space Grotesk', sans-serif", size: 11 },
           callbacks: {
             label: function(context) {
               const dataset = context.chart.data.datasets[context.datasetIndex]
               
-              // If it's the Total line dataset
               if (dataset.label === 'Total') {
                 return `Total: ${context.parsed.y}`
               }
@@ -198,18 +196,28 @@ function buildChart() {
                 return `${dataset.label}: ${context.parsed.y}`
               }
 
-              // Format all vehicle types for this lane at this bucket index (even if 0)
-              const vtypeLines = [
-                `--- ${dataset.label} (${context.parsed.y}) ---`
-              ]
+              const entries = Object.entries(lane.vehicle_types)
+              const formattedLines = [`[${dataset.label}] Total: ${context.parsed.y}`]
               
-              for (const [vtKey, vtSeries] of Object.entries(lane.vehicle_types)) {
-                const count = vtSeries[dataIndex] || 0
-                const formattedName = vtKey.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
-                vtypeLines.push(`${formattedName}: ${count}`)
+              // Group vehicle types into pairs side-by-side to overflow sideways instead of long vertical columns
+              for (let i = 0; i < entries.length; i += 2) {
+                const [k1, s1] = entries[i]
+                const name1 = k1.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+                const val1 = s1[dataIndex] || 0
+
+                let pairStr = `${name1}: ${val1}`
+
+                if (i + 1 < entries.length) {
+                  const [k2, s2] = entries[i + 1]
+                  const name2 = k2.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+                  const val2 = s2[dataIndex] || 0
+                  pairStr = `${name1.padEnd(10)}: ${String(val1).padEnd(4)}  |  ${name2.padEnd(10)}: ${val2}`
+                }
+
+                formattedLines.push(pairStr)
               }
 
-              return vtypeLines
+              return formattedLines
             }
           }
         },
