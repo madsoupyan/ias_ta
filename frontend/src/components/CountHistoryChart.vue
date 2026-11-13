@@ -114,7 +114,6 @@ const externalTooltipHandler = (context) => {
       `
 
       const entries = Object.entries(lane.vehicle_types)
-      // Arrange vehicle types in rows of 2 columns inside the table
       for (let i = 0; i < entries.length; i += 2) {
         const [k1, s1] = entries[i]
         const name1 = k1.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
@@ -307,77 +306,79 @@ onBeforeUnmount(() => {
   height: 100% !important;
 }
 
-/* External HTML Tooltip Table Styling */
+/* External HTML Tooltip Styling (+30% Font Sizes & Increased Gap) */
 .chart-tooltip {
   position: absolute;
   background: var(--surface-raised, #1d1d1f);
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
   border-radius: 8px;
   color: var(--text, #ffffff);
-  padding: 10px 14px;
+  padding: 12px 16px;
   pointer-events: none;
   transition: opacity 0.15s ease;
   opacity: 0;
   z-index: 9999;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 11px;
+  font-size: 14px; /* Increased by ~30% from 11px */
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  max-width: 650px;
+  max-width: 750px;
 }
 
 .chart-tooltip__title {
   font-weight: 700;
-  font-size: 12px;
-  margin-bottom: 8px;
+  font-size: 15px; /* Increased by ~30% from 12px */
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   color: var(--text, #ffffff);
   text-align: center;
 }
 
 .chart-tooltip-table-wrapper {
   display: flex;
-  gap: 16px;
+  gap: 24px; /* Increased gap between lanes side-by-side */
   overflow-x: auto;
 }
 
 .chart-tooltip__table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 4px;
 }
 
 .chart-tooltip__lane-header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-weight: 700;
-  padding: 4px 6px;
-  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px; /* Scaled up */
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.05);
   border-radius: 4px;
-  margin-bottom: 4px;
   color: var(--text, #ffffff);
   text-align: left;
 }
 
 .chart-tooltip__dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
 }
 
 .chart-tooltip__lane-total {
   margin-left: auto;
   opacity: 0.9;
-  font-size: 10px;
+  font-size: 12px; /* Scaled up */
 }
 
 .chart-tooltip__cell {
-  padding: 3px 6px;
+  padding: 4px 8px;
   width: 50%;
   color: var(--text-muted, #a3a3a6);
-  font-size: 10px;
+  font-size: 13px; /* Increased by ~30% from 10px */
   display: flex;
   justify-content: space-between;
+  gap: 16px; /* Increased gap between the two columns inside the table */
 }
 
 .chart-tooltip__val {
