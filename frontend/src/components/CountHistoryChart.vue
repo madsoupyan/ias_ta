@@ -34,6 +34,7 @@ const props = defineProps({
   lanes: { type: Array, default: () => [] },
   totalData: { type: Array, default: () => [] },
   bucketKey: { type: String, default: '1h' },
+  selectedVehicleType: { type: String, default: 'all' },
 })
 
 const canvas = ref(null)
@@ -84,17 +85,23 @@ function buildChart() {
   const strong = cssVar('--text', '#ffffff')
   const panel = cssVar('--surface-raised', '#1d1d1f')
 
-  const datasets = props.lanes.map((lane, index) => ({
-    type: 'bar',
-    label: lane.name,
-    data: lane.data,
-    backgroundColor: LANE_COLORS[index % LANE_COLORS.length],
-    stack: 'lanes',
-    borderWidth: 0,
-    borderRadius: 2,
-    barPercentage: 0.92,
-    categoryPercentage: 0.9,
-  }))
+  const datasets = props.lanes.map((lane, index) => {
+    const laneData = props.selectedVehicleType === 'all'
+      ? lane.data
+      : (lane.vehicle_types?.[props.selectedVehicleType] || [])
+
+    return {
+      type: 'bar',
+      label: lane.name,
+      data: laneData,
+      backgroundColor: LANE_COLORS[index % LANE_COLORS.length],
+      stack: 'lanes',
+      borderWidth: 0,
+      borderRadius: 2,
+      barPercentage: 0.92,
+      categoryPercentage: 0.9,
+    }
+  })
 
   datasets.push({
     type: 'line',
@@ -161,7 +168,7 @@ function buildChart() {
 }
 
 watch(
-  () => [props.buckets, props.lanes, props.totalData, props.bucketKey],
+  () => [props.buckets, props.lanes, props.totalData, props.bucketKey, props.selectedVehicleType],
   () => buildChart(),
   { deep: true },
 )
