@@ -233,7 +233,6 @@ function openSnapshot() {
   position: absolute;
   right: 10px;
   bottom: 10px;
-/************************************************************/
   display: inline-flex;
   align-items: center;
   gap: 6px;
