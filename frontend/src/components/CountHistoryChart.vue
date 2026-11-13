@@ -319,14 +319,14 @@ onBeforeUnmount(() => {
   opacity: 0;
   z-index: 9999;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 14px; /* Increased by ~30% from 11px */
+  font-size: 20px; /* Increased by ~30% from 11px */
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   max-width: 750px;
 }
 
 .chart-tooltip__title {
   font-weight: 700;
-  font-size: 15px; /* Increased by ~30% from 12px */
+  font-size: 20px; /* Increased by ~30% from 12px */
   margin-bottom: 10px;
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12));
   padding-bottom: 6px;
@@ -336,14 +336,14 @@ onBeforeUnmount(() => {
 
 .chart-tooltip-table-wrapper {
   display: flex;
-  gap: 24px; /* Increased gap between lanes side-by-side */
+  gap: 35px; /* Increased gap between lanes side-by-side */
   overflow-x: auto;
 }
 
 .chart-tooltip__table {
   width: 100%;
   border-collapse: separate;
-  border-spacing: 0 4px;
+  border-spacing: 0 6px;
 }
 
 .chart-tooltip__lane-header {
