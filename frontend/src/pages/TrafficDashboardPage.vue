@@ -313,6 +313,15 @@ onBeforeUnmount(() => {
       @change="handleHistoryChange"
     />
 
+    <VehicleCountHistoryCard
+      class="dashboard-history"
+      :history="history"
+      :loading="historyLoading"
+      :error="historyError"
+      @change="handleHistoryChange"
+    />
+
+
     <SnapshotModal
       :open="snapshotModal.open"
       :image-path="snapshotModal.imagePath"
