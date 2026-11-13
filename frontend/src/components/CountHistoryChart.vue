@@ -93,7 +93,6 @@ function buildChart() {
     const isLaneSelected = showAllLanes || props.selectedLanes.includes(lane.lane)
     if (!isLaneSelected) return
 
-    // Calculate data based on selected vehicle types (summing if multiple are checked)
     let laneData = []
     const showAllTypes = props.selectedVehicleTypes.includes('all')
 
@@ -121,10 +120,11 @@ function buildChart() {
       borderRadius: 2,
       barPercentage: 0.92,
       categoryPercentage: 0.9,
+      // Attach raw lane object and vehicle types for custom tooltips
+      rawLane: lane,
     })
   })
 
-  // Show Total line if 'all' or 'total' is included in selectedLanes, and 'all' types is selected
   const showAllLanes = props.selectedLanes.includes('all')
   const showTotalLine = (showAllLanes || props.selectedLanes.includes('total')) && props.selectedVehicleTypes.includes('all')
   
@@ -179,9 +179,39 @@ function buildChart() {
           bodyColor: tick,
           borderColor: grid,
           borderWidth: 1,
-          padding: 10,
-          titleFont: { family: "'Space Grotesk', sans-serif" },
+          padding: 12,
+          titleFont: { family: "'Space Grotesk', sans-serif", weight: '700' },
           bodyFont: { family: "'Space Grotesk', sans-serif" },
+          callbacks: {
+            label: function(context) {
+              const dataset = context.chart.data.datasets[context.datasetIndex]
+              
+              // If it's the Total line dataset
+              if (dataset.label === 'Total') {
+                return `Total: ${context.parsed.y}`
+              }
+
+              const lane = dataset.rawLane
+              const dataIndex = context.dataIndex
+
+              if (!lane || !lane.vehicle_types) {
+                return `${dataset.label}: ${context.parsed.y}`
+              }
+
+              // Format all vehicle types for this lane at this bucket index (even if 0)
+              const vtypeLines = [
+                `--- ${dataset.label} (${context.parsed.y}) ---`
+              ]
+              
+              for (const [vtKey, vtSeries] of Object.entries(lane.vehicle_types)) {
+                const count = vtSeries[dataIndex] || 0
+                const formattedName = vtKey.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+                vtypeLines.push(`${formattedName}: ${count}`)
+              }
+
+              return vtypeLines
+            }
+          }
         },
       },
     },
