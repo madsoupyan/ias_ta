@@ -27,7 +27,7 @@ function openSnapshot() {
       type="button"
       :disabled="!event"
       :aria-label="hasImage ? 'Enlarge latest vehicle snapshot' : 'No snapshot available'"
-      @click="openSnapshot"
+      @click="openSnapshotModal"
     >
       <AuthenticatedImage
         v-if="hasImage"
