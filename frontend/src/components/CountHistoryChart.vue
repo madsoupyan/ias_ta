@@ -72,7 +72,7 @@ function labelFor(iso) {
   return `${pad(date.getDate())} ${month}`
 }
 
-// External HTML Tooltip Handler configured with side-by-side lane columns
+// External HTML Tooltip Handler rendered as a structured table layout
 const externalTooltipHandler = (context) => {
   const { chart, tooltip } = context
   let tooltipEl = tooltipElRef.value
@@ -88,43 +88,66 @@ const externalTooltipHandler = (context) => {
     const dataIndex = tooltip.dataPoints[0].dataIndex
     const timestampLabel = tooltip.title[0] || ''
 
-    let innerHtml = `<div class="chart-tooltip__title">${timestampLabel}</div><div class="chart-tooltip-container">`
+    let innerHtml = `<div class="chart-tooltip__title">${timestampLabel}</div><div class="chart-tooltip-table-wrapper"><table class="chart-tooltip__table">`
 
     tooltip.dataPoints.forEach((point) => {
       const dataset = chart.data.datasets[point.datasetIndex]
       
       if (dataset.label === 'Total') {
-        return // Handle total separately if needed, or let lanes dominate
+        return
       }
 
       const lane = dataset.rawLane
       if (!lane || !lane.vehicle_types) return
 
       innerHtml += `
-        <div class="chart-tooltip__lane-column">
-          <div class="chart-tooltip__lane-header">
-            <span class="chart-tooltip__dot" style="background-color: ${dataset.backgroundColor}"></span>
-            <span>${dataset.label}</span>
-            <span class="chart-tooltip__lane-total">${point.parsed.y}</span>
-          </div>
-          <div class="chart-tooltip__grid">
+        <thead>
+          <tr>
+            <th colspan="2" class="chart-tooltip__lane-header">
+              <span class="chart-tooltip__dot" style="background-color: ${dataset.backgroundColor}"></span>
+              <span>${dataset.label}</span>
+              <span class="chart-tooltip__lane-total">Total: ${point.parsed.y}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
       `
 
-      for (const [vtKey, vtSeries] of Object.entries(lane.vehicle_types)) {
-        const count = vtSeries[dataIndex] || 0
-        const formattedName = vtKey.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+      const entries = Object.entries(lane.vehicle_types)
+      // Arrange vehicle types in rows of 2 columns inside the table
+      for (let i = 0; i < entries.length; i += 2) {
+        const [k1, s1] = entries[i]
+        const name1 = k1.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+        const val1 = s1[dataIndex] || 0
+
+        innerHtml += `<tr>`
         innerHtml += `
-          <div class="chart-tooltip__item">
-            <span class="chart-tooltip__key">${formattedName}:</span>
-            <span class="chart-tooltip__val">${count}</span>
-          </div>
+          <td class="chart-tooltip__cell">
+            <span class="chart-tooltip__key">${name1}:</span>
+            <span class="chart-tooltip__val">${val1}</span>
+          </td>
         `
+
+        if (i + 1 < entries.length) {
+          const [k2, s2] = entries[i + 1]
+          const name2 = k2.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
+          const val2 = s2[dataIndex] || 0
+          innerHtml += `
+            <td class="chart-tooltip__cell">
+              <span class="chart-tooltip__key">${name2}:</span>
+              <span class="chart-tooltip__val">${val2}</span>
+            </td>
+          `
+        } else {
+          innerHtml += `<td class="chart-tooltip__cell"></td>`
+        }
+        innerHtml += `</tr>`
       }
 
-      innerHtml += `</div></div>`
+      innerHtml += `</tbody>`
     })
 
-    innerHtml += `</div>`
+    innerHtml += `</table></div>`
     tooltipEl.innerHTML = innerHtml
   }
 
@@ -284,7 +307,7 @@ onBeforeUnmount(() => {
   height: 100% !important;
 }
 
-/* External HTML Tooltip Styling */
+/* External HTML Tooltip Table Styling */
 .chart-tooltip {
   position: absolute;
   background: var(--surface-raised, #1d1d1f);
@@ -299,7 +322,7 @@ onBeforeUnmount(() => {
   font-family: 'Space Grotesk', sans-serif;
   font-size: 11px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  max-width: 600px;
+  max-width: 650px;
 }
 
 .chart-tooltip__title {
@@ -312,20 +335,15 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* Side-by-side lanes container (2 lanes per row) */
-.chart-tooltip-container {
+.chart-tooltip-table-wrapper {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 16px;
+  overflow-x: auto;
 }
 
-.chart-tooltip__lane-column {
-  flex: 1 1 calc(50% - 6px);
-  min-width: 200px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.06));
-  border-radius: 6px;
-  padding: 6px 8px;
+.chart-tooltip__table {
+  width: 100%;
+  border-collapse: collapse;
 }
 
 .chart-tooltip__lane-header {
@@ -333,10 +351,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   font-weight: 700;
+  padding: 4px 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 4px;
   margin-bottom: 4px;
-  border-bottom: 1px dashed var(--border, rgba(255, 255, 255, 0.08));
-  padding-bottom: 3px;
   color: var(--text, #ffffff);
+  text-align: left;
 }
 
 .chart-tooltip__dot {
@@ -348,20 +368,16 @@ onBeforeUnmount(() => {
 .chart-tooltip__lane-total {
   margin-left: auto;
   opacity: 0.9;
+  font-size: 10px;
 }
 
-/* Vehicle types grid layout inside each lane column */
-.chart-tooltip__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 8px;
-}
-
-.chart-tooltip__item {
-  display: flex;
-  justify-content: space-between;
+.chart-tooltip__cell {
+  padding: 3px 6px;
+  width: 50%;
   color: var(--text-muted, #a3a3a6);
   font-size: 10px;
+  display: flex;
+  justify-content: space-between;
 }
 
 .chart-tooltip__val {
