@@ -87,16 +87,12 @@ const externalTooltipHandler = (context) => {
     const dataIndex = tooltip.dataPoints[0].dataIndex
     const timestampLabel = tooltip.title?.[0] || ''
 
-    // Filter out the 'Total' line dataset and keep valid lane datasets
     const lanePoints = tooltip.dataPoints.filter((point) => {
       const dataset = chart.data.datasets[point.datasetIndex]
       return dataset && dataset.label !== 'Total' && dataset.rawLane?.vehicle_types
     })
 
-    // Calculate total across active lanes at this timestamp
     const bucketTotal = lanePoints.reduce((sum, pt) => sum + (pt.parsed.y || 0), 0)
-
-    // Use 3 columns when 3+ lanes are shown, or 2 columns when 2 lanes are shown
     const colCount = lanePoints.length >= 3 ? 3 : Math.max(1, lanePoints.length)
 
     let innerHtml = `
@@ -166,19 +162,19 @@ const externalTooltipHandler = (context) => {
     tooltipEl.innerHTML = innerHtml
   }
 
-  // Smart positioning so the wide landscape tooltip never clips off left/right/top edges
   const canvasRect = chart.canvas.getBoundingClientRect()
   const tooltipWidth = tooltipEl.offsetWidth || 680
   const tooltipHeight = tooltipEl.offsetHeight || 220
 
+  // Center horizontally relative to cursor, clamped to chart bounds
   let left = tooltip.caretX - tooltipWidth / 2
   const maxLeft = canvasRect.width - tooltipWidth - 8
   left = Math.max(8, Math.min(left, maxLeft))
 
-  // Show above cursor if there's room, otherwise below cursor
-  let top = tooltip.caretY - tooltipHeight - 14
+  // Force tooltip strictly ABOVE the cursor/hover point so it never gets clipped at the bottom
+  let top = tooltip.caretY - tooltipHeight - 16
   if (top < 8) {
-    top = tooltip.caretY + 14
+    top = 8 // Fallback if near very top of canvas
   }
 
   tooltipEl.style.opacity = '1'
@@ -379,7 +375,6 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-/* Landscape grid: places lane tables side-by-side (up to 3 columns per row) */
 .chart-tooltip :deep(.chart-tooltip__lanes-grid) {
   display: grid;
   gap: 10px;
