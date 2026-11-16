@@ -72,62 +72,93 @@ function labelFor(iso) {
   return `${pad(date.getDate())} ${month}`
 }
 
-// External HTML Tooltip Handler rendered as a landscape layout with 3 columns (2 lanes/items per row)
 const externalTooltipHandler = (context) => {
   const { chart, tooltip } = context
-  let tooltipEl = tooltipElRef.value
+  const tooltipEl = tooltipElRef.value
 
   if (!tooltipEl) return
 
   if (tooltip.opacity === 0) {
-    tooltipEl.style.opacity = 0
+    tooltipEl.style.opacity = '0'
     return
   }
 
-  if (tooltip.body) {
+  if (tooltip.body && tooltip.dataPoints?.length) {
     const dataIndex = tooltip.dataPoints[0].dataIndex
-    const timestampLabel = tooltip.title[0] || ''
+    const timestampLabel = tooltip.title?.[0] || ''
 
-    let innerHtml = `<div class="chart-tooltip__title">${timestampLabel}</div><div class="chart-tooltip-grid">`
-
-    // Flatten valid lane items into a single list of vehicle type metrics to display 2 per row across 3 columns
-    let allEntries = []
-    tooltip.dataPoints.forEach((point) => {
+    // Filter out the 'Total' line dataset and keep valid lane datasets
+    const lanePoints = tooltip.dataPoints.filter((point) => {
       const dataset = chart.data.datasets[point.datasetIndex]
-      if (dataset.label === 'Total') return
-
-      const lane = dataset.rawLane
-      if (!lane || !lane.vehicle_types) return
-
-      Object.entries(lane.vehicle_types).forEach(([k, s]) => {
-        const name = k.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
-        const val = s[dataIndex] || 0
-        allEntries.push({ laneName: dataset.label, color: dataset.backgroundColor, name, val })
-      })
+      return dataset && dataset.label !== 'Total' && dataset.rawLane?.vehicle_types
     })
 
-    // If no vehicle types found, fallback to points summary
-    if (allEntries.length === 0) {
-      tooltip.dataPoints.forEach((point) => {
-        const dataset = chart.data.datasets[point.datasetIndex]
-        if (dataset.label === 'Total') return
-        allEntries.push({ laneName: dataset.label, color: dataset.backgroundColor, name: 'Count', val: point.parsed.y })
-      })
-    }
+    // Calculate total across active lanes at this timestamp
+    const bucketTotal = lanePoints.reduce((sum, pt) => sum + (pt.parsed.y || 0), 0)
 
-    // Render items in groups of 2 (so each row has 2 items, structured nicely)
-    allEntries.forEach((entry) => {
+    // Use 3 columns when 3+ lanes are shown, or 2 columns when 2 lanes are shown
+    const colCount = lanePoints.length >= 3 ? 3 : Math.max(1, lanePoints.length)
+
+    let innerHtml = `
+      <div class="chart-tooltip__header">
+        <span class="chart-tooltip__title">${timestampLabel}</span>
+        <span class="chart-tooltip__grand-total">Total: <strong>${bucketTotal}</strong></span>
+      </div>
+      <div class="chart-tooltip__lanes-grid" style="grid-template-columns: repeat(${colCount}, minmax(210px, 1fr));">
+    `
+
+    lanePoints.forEach((point) => {
+      const dataset = chart.data.datasets[point.datasetIndex]
+      const lane = dataset.rawLane
+      const entries = Object.entries(lane.vehicle_types)
+
       innerHtml += `
-        <div class="chart-tooltip__card">
-          <div class="chart-tooltip__card-header">
-            <span class="chart-tooltip__dot" style="background-color: ${entry.color}"></span>
-            <span class="chart-tooltip__lane-name">${entry.laneName}</span>
-          </div>
-          <div class="chart-tooltip__card-body">
-            <span class="chart-tooltip__key">${entry.name}:</span>
-            <span class="chart-tooltip__val">${entry.val}</span>
-          </div>
-        </div>
+        <table class="chart-tooltip__table">
+          <thead>
+            <tr>
+              <th colspan="2" class="chart-tooltip__lane-header">
+                <span class="chart-tooltip__dot" style="background-color: ${dataset.backgroundColor}"></span>
+                <span class="chart-tooltip__lane-name">${dataset.label}</span>
+                <span class="chart-tooltip__lane-total">${point.parsed.y}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+      `
+
+      for (let i = 0; i < entries.length; i += 2) {
+        const [k1, s1] = entries[i]
+        const name1 = k1.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+        const val1 = s1[dataIndex] || 0
+
+        innerHtml += `<tr>`
+        innerHtml += `
+          <td class="chart-tooltip__cell">
+            <span class="chart-tooltip__key">${name1}</span>
+            <span class="chart-tooltip__val">${val1}</span>
+          </td>
+        `
+
+        if (i + 1 < entries.length) {
+          const [k2, s2] = entries[i + 1]
+          const name2 = k2.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+          const val2 = s2[dataIndex] || 0
+          innerHtml += `
+            <td class="chart-tooltip__cell">
+              <span class="chart-tooltip__key">${name2}</span>
+              <span class="chart-tooltip__val">${val2}</span>
+            </td>
+          `
+        } else {
+          innerHtml += `<td class="chart-tooltip__cell chart-tooltip__cell--empty"></td>`
+        }
+
+        innerHtml += `</tr>`
+      }
+
+      innerHtml += `
+          </tbody>
+        </table>
       `
     })
 
@@ -135,12 +166,24 @@ const externalTooltipHandler = (context) => {
     tooltipEl.innerHTML = innerHtml
   }
 
-  const { offsetLeft: positionX, offsetTop: positionY } = chart.canvas
+  // Smart positioning so the wide landscape tooltip never clips off left/right/top edges
+  const canvasRect = chart.canvas.getBoundingClientRect()
+  const tooltipWidth = tooltipEl.offsetWidth || 680
+  const tooltipHeight = tooltipEl.offsetHeight || 220
 
-  tooltipEl.style.opacity = 1
-  tooltipEl.style.left = positionX + tooltip.caretX + 'px'
-  tooltipEl.style.top = positionY + tooltip.caretY + 'px'
-  tooltipEl.style.transform = 'translate(-50%, -105%)'
+  let left = tooltip.caretX - tooltipWidth / 2
+  const maxLeft = canvasRect.width - tooltipWidth - 8
+  left = Math.max(8, Math.min(left, maxLeft))
+
+  // Show above cursor if there's room, otherwise below cursor
+  let top = tooltip.caretY - tooltipHeight - 14
+  if (top < 8) {
+    top = tooltip.caretY + 14
+  }
+
+  tooltipEl.style.opacity = '1'
+  tooltipEl.style.left = `${left}px`
+  tooltipEl.style.top = `${top}px`
 }
 
 function buildChart() {
@@ -172,11 +215,11 @@ function buildChart() {
     } else {
       const bucketLength = props.buckets.length
       laneData = new Array(bucketLength).fill(0)
-      
+
       props.selectedVehicleTypes.forEach((vtype) => {
         const vtypeSeries = lane.vehicle_types?.[vtype] || []
         for (let i = 0; i < bucketLength; i++) {
-          laneData[i] += (vtypeSeries[i] || 0)
+          laneData[i] += vtypeSeries[i] || 0
         }
       })
     }
@@ -196,8 +239,9 @@ function buildChart() {
   })
 
   const showAllLanes = props.selectedLanes.includes('all')
-  const showTotalLine = (showAllLanes || props.selectedLanes.includes('total')) && props.selectedVehicleTypes.includes('all')
-  
+  const showTotalLine =
+    (showAllLanes || props.selectedLanes.includes('total')) && props.selectedVehicleTypes.includes('all')
+
   if (showTotalLine) {
     datasets.push({
       type: 'line',
@@ -290,86 +334,126 @@ onBeforeUnmount(() => {
   height: 100% !important;
 }
 
-/* External HTML Tooltip Landscape 3-Column Styling */
 .chart-tooltip {
   position: absolute;
-  background: var(--surface-overlay, #1d1d1f);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: var(--surface-overlay, #18181b);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
   border-radius: 10px;
   color: var(--text, #ffffff);
-  padding: 14px 18px;
+  padding: 12px 14px;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.12s ease;
   opacity: 0;
   z-index: 9999;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 13px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   width: max-content;
-  max-width: 580px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
 }
 
-.chart-tooltip__title {
-  font-weight: 700;
-  font-size: 14px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  padding-bottom: 6px;
-  color: var(--text, #ffffff);
-  text-align: center;
-}
-
-.chart-tooltip-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(140px, 1fr)); /* Exactly 3 columns landscape layout */
-  gap: 10px 14px;
-}
-
-.chart-tooltip__card {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  border-radius: 6px;
-  padding: 6px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.chart-tooltip__card-header {
+.chart-tooltip :deep(.chart-tooltip__header) {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 700;
-  font-size: 11px;
-  color: var(--text-muted, #a3a3a6);
-  border-bottom: 1px dashed var(--border, rgba(255, 255, 255, 0.08));
-  padding-bottom: 3px;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12));
 }
 
-.chart-tooltip__dot {
+.chart-tooltip :deep(.chart-tooltip__title) {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text, #ffffff);
+}
+
+.chart-tooltip :deep(.chart-tooltip__grand-total) {
+  font-size: 12px;
+  color: var(--text-muted, #a3a3a6);
+}
+
+.chart-tooltip :deep(.chart-tooltip__grand-total strong) {
+  color: var(--accent-text, #4ade80);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Landscape grid: places lane tables side-by-side (up to 3 columns per row) */
+.chart-tooltip :deep(.chart-tooltip__lanes-grid) {
+  display: grid;
+  gap: 10px;
+  align-items: start;
+}
+
+.chart-tooltip :deep(.chart-tooltip__table) {
+  width: 100%;
+  border-collapse: collapse;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 7px;
+  overflow: hidden;
+  table-layout: fixed;
+}
+
+.chart-tooltip :deep(.chart-tooltip__lane-header) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text, #ffffff);
+  text-align: left;
+}
+
+.chart-tooltip :deep(.chart-tooltip__dot) {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
-.chart-tooltip__lane-name {
-  white-space: nowrap;
+.chart-tooltip :deep(.chart-tooltip__lane-name) {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.chart-tooltip__card-body {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
+.chart-tooltip :deep(.chart-tooltip__lane-total) {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
-.chart-tooltip__key {
+.chart-tooltip :deep(.chart-tooltip__table tbody tr:not(:last-child)) {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.chart-tooltip :deep(.chart-tooltip__cell) {
+  width: 50%;
+  padding: 4px 8px;
+  font-size: 11px;
   color: var(--text-muted, #a3a3a6);
+  vertical-align: middle;
 }
 
-.chart-tooltip__val {
+.chart-tooltip :deep(.chart-tooltip__cell:first-child) {
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.chart-tooltip :deep(.chart-tooltip__key) {
+  display: inline-block;
+  margin-right: 4px;
+}
+
+.chart-tooltip :deep(.chart-tooltip__val) {
+  float: right;
   font-weight: 700;
   color: var(--text, #ffffff);
   font-variant-numeric: tabular-nums;
