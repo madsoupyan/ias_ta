@@ -5,8 +5,11 @@ import TrafficEventsTable from './TrafficEventsTable.vue'
 import PaginationControls from './PaginationControls.vue'
 import { formatRelativeTime } from '../utils/format.js'
 
-// Enabled the latest-snapshot panel so it renders on the dashboard.
-const SHOW_LATEST_SNAPSHOT = true
+// The latest-snapshot panel is intentionally hidden on the dashboard so the
+// detection history can use the whole card. Flip this flag to bring it back:
+// the component, the camera image endpoints and the lightbox pipeline all
+// remain in place.
+const SHOW_LATEST_SNAPSHOT = false
 
 const props = defineProps({
   camera: { type: Object, required: true },
