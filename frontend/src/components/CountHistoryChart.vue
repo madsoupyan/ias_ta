@@ -164,22 +164,26 @@ const externalTooltipHandler = (context) => {
 
   const canvasRect = chart.canvas.getBoundingClientRect()
   const tooltipWidth = tooltipEl.offsetWidth || 680
-  const tooltipHeight = tooltipEl.offsetHeight || 220
+  const tooltipHeight = tooltipEl.offsetHeight || 240
 
-  // Center horizontally relative to cursor, clamped to chart bounds
-  let left = tooltip.caretX - tooltipWidth / 2
-  const maxLeft = canvasRect.width - tooltipWidth - 8
-  left = Math.max(8, Math.min(left, maxLeft))
+  // Viewport coordinates so the tooltip can rise freely above the chart container
+  const cursorViewportX = canvasRect.left + tooltip.caretX
+  const cursorViewportY = canvasRect.top + tooltip.caretY
 
-  // Force tooltip strictly ABOVE the cursor/hover point so it never gets clipped at the bottom
-  let top = tooltip.caretY - tooltipHeight - 16
-  if (top < 8) {
-    top = 8 // Fallback if near very top of canvas
-  }
+  // Center horizontally around cursor, clamped within viewport width
+  let left = cursorViewportX - tooltipWidth / 2
+  const maxLeft = window.innerWidth - tooltipWidth - 16
+  left = Math.max(16, Math.min(left, maxLeft))
+
+  // Anchor bottom edge above the cursor so it always opens UPWARD
+  let bottom = window.innerHeight - cursorViewportY + 14
+  const maxBottom = window.innerHeight - tooltipHeight - 16
+  bottom = Math.max(16, Math.min(bottom, maxBottom))
 
   tooltipEl.style.opacity = '1'
   tooltipEl.style.left = `${left}px`
-  tooltipEl.style.top = `${top}px`
+  tooltipEl.style.bottom = `${bottom}px`
+  tooltipEl.style.top = 'auto'
 }
 
 function buildChart() {
@@ -313,7 +317,9 @@ onBeforeUnmount(() => {
 <template>
   <div class="count-chart">
     <canvas ref="canvas" aria-label="Historical vehicle counts per lane" />
-    <div ref="tooltipElRef" class="chart-tooltip"></div>
+    <Teleport to="body">
+      <div ref="tooltipElRef" class="chart-tooltip"></div>
+    </Teleport>
   </div>
 </template>
 
@@ -329,9 +335,11 @@ onBeforeUnmount(() => {
   width: 100% !important;
   height: 100% !important;
 }
+</style>
 
+<style>
 .chart-tooltip {
-  position: absolute;
+  position: fixed;
   background: var(--surface-overlay, #18181b);
   border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
   border-radius: 10px;
@@ -344,11 +352,11 @@ onBeforeUnmount(() => {
   font-family: 'Space Grotesk', sans-serif;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   width: max-content;
-  max-width: calc(100% - 16px);
+  max-width: calc(100vw - 32px);
   box-sizing: border-box;
 }
 
-.chart-tooltip :deep(.chart-tooltip__header) {
+.chart-tooltip__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -358,30 +366,30 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12));
 }
 
-.chart-tooltip :deep(.chart-tooltip__title) {
+.chart-tooltip__title {
   font-weight: 700;
   font-size: 13px;
   color: var(--text, #ffffff);
 }
 
-.chart-tooltip :deep(.chart-tooltip__grand-total) {
+.chart-tooltip__grand-total {
   font-size: 12px;
   color: var(--text-muted, #a3a3a6);
 }
 
-.chart-tooltip :deep(.chart-tooltip__grand-total strong) {
+.chart-tooltip__grand-total strong {
   color: var(--accent-text, #4ade80);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.chart-tooltip :deep(.chart-tooltip__lanes-grid) {
+.chart-tooltip__lanes-grid {
   display: grid;
   gap: 10px;
   align-items: start;
 }
 
-.chart-tooltip :deep(.chart-tooltip__table) {
+.chart-tooltip__table {
   width: 100%;
   border-collapse: collapse;
   background: rgba(255, 255, 255, 0.03);
@@ -391,7 +399,7 @@ onBeforeUnmount(() => {
   table-layout: fixed;
 }
 
-.chart-tooltip :deep(.chart-tooltip__lane-header) {
+.chart-tooltip__lane-header {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -404,20 +412,20 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 
-.chart-tooltip :deep(.chart-tooltip__dot) {
+.chart-tooltip__dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }
 
-.chart-tooltip :deep(.chart-tooltip__lane-name) {
+.chart-tooltip__lane-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chart-tooltip :deep(.chart-tooltip__lane-total) {
+.chart-tooltip__lane-total {
   margin-left: auto;
   padding: 1px 6px;
   border-radius: 4px;
@@ -426,11 +434,11 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.chart-tooltip :deep(.chart-tooltip__table tbody tr:not(:last-child)) {
+.chart-tooltip__table tbody tr:not(:last-child) {
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.chart-tooltip :deep(.chart-tooltip__cell) {
+.chart-tooltip__cell {
   width: 50%;
   padding: 4px 8px;
   font-size: 11px;
@@ -438,16 +446,16 @@ onBeforeUnmount(() => {
   vertical-align: middle;
 }
 
-.chart-tooltip :deep(.chart-tooltip__cell:first-child) {
+.chart-tooltip__cell:first-child {
   border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.chart-tooltip :deep(.chart-tooltip__key) {
+.chart-tooltip__key {
   display: inline-block;
   margin-right: 4px;
 }
 
-.chart-tooltip :deep(.chart-tooltip__val) {
+.chart-tooltip__val {
   float: right;
   font-weight: 700;
   color: var(--text, #ffffff);
