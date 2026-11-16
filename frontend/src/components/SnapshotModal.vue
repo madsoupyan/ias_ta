@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import AuthenticatedImage from './AuthenticatedImage.vue'
 
 const props = defineProps({
@@ -49,8 +49,8 @@ function startDrag(e) {
 
 function onDrag(e) {
   if (!isDragging.value) return
-  translateX.value = (e.clientX - startX.value)
-  translateY.value = (e.clientY - startY.value)
+  translateX.value = e.clientX - startX.value
+  translateY.value = e.clientY - startY.value
 }
 
 function stopDrag() {
@@ -146,7 +146,7 @@ onBeforeUnmount(() => {
             <span>No image available for this vehicle.</span>
           </div>
 
-          <!-- Reset Zoom Button (appears when zoomed in) -->
+          <!-- Reset Zoom Button -->
           <button
             v-if="imagePath && scale > 1"
             type="button"
