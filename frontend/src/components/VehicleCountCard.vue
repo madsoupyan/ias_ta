@@ -63,7 +63,7 @@ const hasLanes = computed(() => lanes.value.length > 0)
 .count-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10.8px;
   min-width: 0;
   min-height: 0;
   padding: 16px;
@@ -79,7 +79,7 @@ const hasLanes = computed(() => lanes.value.length > 0)
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding-bottom: 12px;
+  padding-bottom: 10.8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -130,11 +130,13 @@ const hasLanes = computed(() => lanes.value.length > 0)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 2px;
+  /* The value rides the card's right edge so the gap grows to whatever the
+     card width allows (35px minimum when space is tight). */
+  gap: 35px;
+  padding: 6.3px 2px;
   border-bottom: 1px solid var(--border);
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .count-card__row:last-child {
@@ -157,7 +159,7 @@ const hasLanes = computed(() => lanes.value.length > 0)
 
 .count-card__value {
   color: var(--text);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -168,18 +170,18 @@ const hasLanes = computed(() => lanes.value.length > 0)
   justify-content: space-between;
   gap: 12px;
   margin-top: 4px;
-  padding: 12px 12px;
+  padding: 8px 12px;
   background-color: var(--accent-bg-faint);
   border: 1px solid var(--accent-border);
   border-radius: 8px;
   color: var(--text);
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .count-card__total-value {
-  font-size: 24px;
+  font-size: 18px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }

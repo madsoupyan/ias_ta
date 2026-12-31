@@ -71,3 +71,8 @@ prompt*.txt
 iAS_STT_UI_Example/
 /camera
 /trafficX-camera-payload
+
+# ---------------------------------------------------------------------------
+# Generated documentation (kept local only)
+# ---------------------------------------------------------------------------
+/IAS-Traffic-System-Documentation.docx

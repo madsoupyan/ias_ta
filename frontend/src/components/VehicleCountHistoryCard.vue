@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import CountHistoryChart from './CountHistoryChart.vue'
 import { laneColor } from '../utils/countColors.js'
 
@@ -25,9 +25,12 @@ const RANGES = [
 ]
 
 const selectedRange = ref('1d')
-// Track multiple selections as arrays (defaulting to all selected)
-const selectedVehicleTypes = ref(['all'])
-const selectedLanes = ref(['all'])
+// One entry per chart (top and bottom); each graph keeps its own lane and
+// vehicle type selections while the time range is shared by the card.
+const graphs = reactive([
+  { id: 'top', lanes: ['all'], vehicleTypes: ['all'] },
+  { id: 'bottom', lanes: ['all'], vehicleTypes: ['all'] },
+])
 const customFrom = ref('')
 const customTo = ref('')
 const customError = ref('')
@@ -66,14 +69,14 @@ function selectRange(key) {
   emit('change', { range: key })
 }
 
-function toggleVehicleType(key) {
+function toggleVehicleType(graph, key) {
   if (key === 'all') {
-    selectedVehicleTypes.value = ['all']
+    graph.vehicleTypes = ['all']
     return
   }
   
   // Remove 'all' if present
-  let current = selectedVehicleTypes.value.filter(k => k !== 'all')
+  let current = graph.vehicleTypes.filter(k => k !== 'all')
   
   if (current.includes(key)) {
     current = current.filter(k => k !== key)
@@ -82,17 +85,17 @@ function toggleVehicleType(key) {
   }
   
   // If nothing left, fallback to 'all'
-  selectedVehicleTypes.value = current.length === 0 ? ['all'] : current
+  graph.vehicleTypes = current.length === 0 ? ['all'] : current
 }
 
-function toggleLane(laneKey) {
+function toggleLane(graph, laneKey) {
   if (laneKey === 'all') {
-    selectedLanes.value = ['all']
+    graph.lanes = ['all']
     return
   }
 
   // Remove 'all' if present
-  let current = selectedLanes.value.filter(k => k !== 'all')
+  let current = graph.lanes.filter(k => k !== 'all')
 
   if (current.includes(laneKey)) {
     current = current.filter(k => k !== laneKey)
@@ -101,7 +104,7 @@ function toggleLane(laneKey) {
   }
 
   // If nothing left, fallback to 'all'
-  selectedLanes.value = current.length === 0 ? ['all'] : current
+  graph.lanes = current.length === 0 ? ['all'] : current
 }
 
 function applyCustom() {
@@ -127,121 +130,126 @@ function applyCustom() {
         <p class="count-history__eyebrow">Counting analytics</p>
         <h2 class="count-history__title">Vehicle Counting History</h2>
       </div>
-      <div class="count-history__ranges" role="group" aria-label="Time range">
-        <button
-          v-for="range in RANGES"
-          :key="range.key"
-          type="button"
-          class="count-history__range"
-          :class="{ 'count-history__range--active': selectedRange === range.key }"
-          @click="selectRange(range.key)"
-        >
-          {{ range.label }}
-        </button>
-        <button
-          type="button"
-          class="count-history__range"
-          :class="{ 'count-history__range--active': selectedRange === 'custom' }"
-          @click="selectRange('custom')"
-        >
-          Custom
-        </button>
+      <div class="count-history__time">
+        <div v-if="selectedRange === 'custom'" class="count-history__custom">
+          <label>
+            From
+            <input v-model="customFrom" type="datetime-local" :disabled="loading" />
+          </label>
+          <label>
+            To
+            <input v-model="customTo" type="datetime-local" :disabled="loading" />
+          </label>
+          <button type="button" class="count-history__apply" :disabled="loading" @click="applyCustom">
+            Apply
+          </button>
+          <span v-if="customError" class="count-history__custom-error">{{ customError }}</span>
+        </div>
+
+        <div class="count-history__ranges" role="group" aria-label="Time range">
+          <button
+            v-for="range in RANGES"
+            :key="range.key"
+            type="button"
+            class="count-history__range"
+            :class="{ 'count-history__range--active': selectedRange === range.key }"
+            @click="selectRange(range.key)"
+          >
+            {{ range.label }}
+          </button>
+          <button
+            type="button"
+            class="count-history__range"
+            :class="{ 'count-history__range--active': selectedRange === 'custom' }"
+            @click="selectRange('custom')"
+          >
+            Custom
+          </button>
+        </div>
       </div>
     </header>
 
-    <div v-if="selectedRange === 'custom'" class="count-history__custom">
-      <label>
-        From
-        <input v-model="customFrom" type="datetime-local" :disabled="loading" />
-      </label>
-      <label>
-        To
-        <input v-model="customTo" type="datetime-local" :disabled="loading" />
-      </label>
-      <button type="button" class="count-history__apply" :disabled="loading" @click="applyCustom">
-        Apply
-      </button>
-      <span v-if="customError" class="count-history__custom-error">{{ customError }}</span>
-    </div>
-
-    <!-- Inline Filter Groups with Multi-Select Support -->
-    <div class="count-history__filters" aria-label="Counting filters">
-      <!-- Lane & Total Selectors Group -->
-      <div class="count-history__filter-group" aria-label="Lanes filter">
-        <span
-          class="count-history__chip count-history__vtype-chip"
-          :class="{ 'count-history__chip--active': selectedLanes.includes('all') }"
-          @click="toggleLane('all')"
-        >
-          All Lanes
-        </span>
-        <template v-if="lanes.length">
+    <!-- One section per graph; each keeps its own lane/type selection. -->
+    <div v-for="graph in graphs" :key="graph.id" class="count-history__graph">
+      <!-- Inline Filter Groups with Multi-Select Support -->
+      <div class="count-history__filters" aria-label="Counting filters">
+        <!-- Lane & Total Selectors Group -->
+        <div class="count-history__filter-group" aria-label="Lanes filter">
           <span
-            v-for="lane in lanes"
-            :key="lane.lane"
             class="count-history__chip count-history__vtype-chip"
-            :class="{ 'count-history__chip--active': selectedLanes.includes('all') || selectedLanes.includes(lane.lane) }"
-            @click="toggleLane(lane.lane)"
+            :class="{ 'count-history__chip--active': graph.lanes.includes('all') }"
+            @click="toggleLane(graph, 'all')"
           >
-            <span class="count-history__dot" :style="{ backgroundColor: laneColor(lane.lane) }" aria-hidden="true" />
-            {{ lane.name }}
-            <strong>{{ laneTotals.find((item) => item.lane === lane.lane)?.count ?? 0 }}</strong>
+            All Lanes
           </span>
-        </template>
-        <span v-else class="count-history__chip count-history__chip--muted">No lanes configured</span>
+          <template v-if="lanes.length">
+            <span
+              v-for="lane in lanes"
+              :key="lane.lane"
+              class="count-history__chip count-history__vtype-chip"
+              :class="{ 'count-history__chip--active': graph.lanes.includes('all') || graph.lanes.includes(lane.lane) }"
+              @click="toggleLane(graph, lane.lane)"
+            >
+              <span class="count-history__dot" :style="{ backgroundColor: laneColor(lane.lane) }" aria-hidden="true" />
+              {{ lane.name }}
+              <strong>{{ laneTotals.find((item) => item.lane === lane.lane)?.count ?? 0 }}</strong>
+            </span>
+          </template>
+          <span v-else class="count-history__chip count-history__chip--muted">No lanes configured</span>
 
-        <span
-          class="count-history__chip count-history__vtype-chip count-history__chip--total"
-          :class="{ 'count-history__chip--active': selectedLanes.includes('all') || selectedLanes.includes('total') }"
-          @click="toggleLane('total')"
-        >
-          Total
-          <strong>{{ grandTotal }}</strong>
-        </span>
+          <span
+            class="count-history__chip count-history__vtype-chip count-history__chip--total"
+            :class="{ 'count-history__chip--active': graph.lanes.includes('all') || graph.lanes.includes('total') }"
+            @click="toggleLane(graph, 'total')"
+          >
+            Total
+            <strong>{{ grandTotal }}</strong>
+          </span>
+        </div>
+
+        <!-- Vehicle Type Selectors Group (Anchored Right) -->
+        <div class="count-history__filter-group count-history__filter-group--right" aria-label="Vehicle type filters">
+          <span
+            class="count-history__chip count-history__vtype-chip"
+            :class="{ 'count-history__chip--active': graph.vehicleTypes.includes('all') }"
+            @click="toggleVehicleType(graph, 'all')"
+          >
+            All Types
+          </span>
+          <span
+            v-for="vt in vehicleTypes"
+            :key="vt.key"
+            class="count-history__chip count-history__vtype-chip"
+            :class="{ 'count-history__chip--active': graph.vehicleTypes.includes('all') || graph.vehicleTypes.includes(vt.key) }"
+            @click="toggleVehicleType(graph, vt.key)"
+          >
+            {{ vt.name }}
+            <strong>{{ vt.total }}</strong>
+          </span>
+        </div>
       </div>
 
-      <!-- Vehicle Type Selectors Group (Anchored Right) -->
-      <div class="count-history__filter-group count-history__filter-group--right" aria-label="Vehicle type filters">
-        <span
-          class="count-history__chip count-history__vtype-chip"
-          :class="{ 'count-history__chip--active': selectedVehicleTypes.includes('all') }"
-          @click="toggleVehicleType('all')"
-        >
-          All Types
-        </span>
-        <span
-          v-for="vt in vehicleTypes"
-          :key="vt.key"
-          class="count-history__chip count-history__vtype-chip"
-          :class="{ 'count-history__chip--active': selectedVehicleTypes.includes('all') || selectedVehicleTypes.includes(vt.key) }"
-          @click="toggleVehicleType(vt.key)"
-        >
-          {{ vt.name }}
-          <strong>{{ vt.total }}</strong>
-        </span>
-      </div>
-    </div>
+      <div class="count-history__chart">
+        <CountHistoryChart
+          v-if="hasData"
+          :buckets="buckets"
+          :lanes="lanes"
+          :total-data="totalData"
+          :bucket-key="bucketKey"
+          :selected-vehicle-types="graph.vehicleTypes"
+          :selected-lanes="graph.lanes"
+        />
+        <div v-else class="count-history__empty">
+          <i class="bi-bar-chart-line" aria-hidden="true" />
+          <strong>{{ loading ? 'Loading counting history' : 'No counting reports in this range' }}</strong>
+          <span v-if="!loading">
+            Reports appear here as soon as the cameras upload their vehicle counting data.
+          </span>
+        </div>
 
-    <div class="count-history__chart">
-      <CountHistoryChart
-        v-if="hasData"
-        :buckets="buckets"
-        :lanes="lanes"
-        :total-data="totalData"
-        :bucket-key="bucketKey"
-        :selected-vehicle-types="selectedVehicleTypes"
-        :selected-lanes="selectedLanes"
-      />
-      <div v-else class="count-history__empty">
-        <i class="bi-bar-chart-line" aria-hidden="true" />
-        <strong>{{ loading ? 'Loading counting history' : 'No counting reports in this range' }}</strong>
-        <span v-if="!loading">
-          Reports appear here as soon as the cameras upload their vehicle counting data.
-        </span>
-      </div>
-
-      <div v-if="loading" class="count-history__loading" role="status">
-        <i class="bi-arrow-repeat" aria-hidden="true" />
+        <div v-if="loading" class="count-history__loading" role="status">
+          <i class="bi-arrow-repeat" aria-hidden="true" />
+        </div>
       </div>
     </div>
 
@@ -273,6 +281,18 @@ function applyCustom() {
   justify-content: space-between;
   gap: 12px 18px;
   flex-wrap: wrap;
+}
+
+/* Custom range controls (hidden until "Custom" is picked) sit to the left of
+   the preset buttons, in the header's right side. */
+.count-history__time {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin-left: auto;
+  min-width: 0;
 }
 
 .count-history__eyebrow {
@@ -327,7 +347,8 @@ function applyCustom() {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 9px 12px;
+  width: fit-content;
+  padding: 6px 10px;
   background-color: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -376,6 +397,14 @@ function applyCustom() {
   color: var(--danger-text);
 }
 
+.count-history__graph {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
 .count-history__filters {
   display: flex;
   justify-content: space-between;
@@ -387,7 +416,7 @@ function applyCustom() {
 .count-history__filter-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5.7px;
   align-items: center;
 }
 
@@ -399,13 +428,13 @@ function applyCustom() {
 .count-history__chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
+  gap: 6.65px;
+  padding: 3.8px 9.5px;
   background-color: var(--chip-neutral-bg);
   border-radius: 999px;
   color: var(--text-soft);
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 11px;
+  font-size: 10.45px;
   white-space: nowrap;
 }
 
@@ -432,8 +461,8 @@ function applyCustom() {
 }
 
 .count-history__dot {
-  width: 8px;
-  height: 8px;
+  width: 7.6px;
+  height: 7.6px;
   border-radius: 50%;
 }
 
@@ -520,6 +549,10 @@ function applyCustom() {
 @media (max-width: 1200px) {
   .count-history {
     height: auto;
+  }
+
+  .count-history__graph {
+    flex: 0 0 auto;
   }
 
   .count-history__chart {

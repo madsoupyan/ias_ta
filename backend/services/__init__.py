@@ -1,6 +1,7 @@
 """Business services."""
 
 from . import (
+    alert_service,
     auth_service,
     camera_service,
     counting_service,
@@ -10,6 +11,7 @@ from . import (
 )
 
 __all__ = [
+    "alert_service",
     "auth_service",
     "camera_service",
     "counting_service",

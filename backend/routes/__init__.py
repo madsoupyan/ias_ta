@@ -1,5 +1,6 @@
 """Route blueprints."""
 
+from .alert_routes import bp as alert_bp
 from .auth_routes import bp as auth_bp
 from .camera_routes import bp as camera_bp
 from .counting_routes import bp as counting_bp
@@ -13,6 +14,7 @@ def register_blueprints(app):
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(ingest_bp)
+    app.register_blueprint(alert_bp)
     app.register_blueprint(camera_bp)
     app.register_blueprint(counting_bp)
     app.register_blueprint(event_bp)

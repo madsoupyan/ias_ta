@@ -17,6 +17,7 @@ const isLoggingOut = ref(false)
 
 const navItems = [
   { icon: 'bi-bar-chart-line', label: 'Traffic Dashboard', to: '/', roles: ['admin', 'viewer'] },
+  { icon: 'bi-exclamation-triangle', label: 'Alert History', to: '/alerts', roles: ['admin', 'viewer'] },
   { icon: 'bi-people', label: 'Users', to: '/users', roles: ['admin'] },
 ]
 

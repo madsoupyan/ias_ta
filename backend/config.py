@@ -67,8 +67,8 @@ def load_cameras_from_env():
                     raise ValueError(
                         f"{prefix}LANES entry '{part}' is not a number"
                     ) from None
-                if lane_number < 1:
-                    raise ValueError(f"{prefix}LANES entries must be >= 1")
+                if lane_number < 0:
+                    raise ValueError(f"{prefix}LANES entries must be >= 0")
                 if lane_number in seen_lanes:
                     raise ValueError(
                         f"Lane {lane_number} is mapped to more than one camera "

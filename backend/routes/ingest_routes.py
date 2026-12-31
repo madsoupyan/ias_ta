@@ -83,8 +83,11 @@ def ingest(camera_key, secret):
             400,
         )
 
-    event = event_service.record_event(camera, payload)
-    current_app.logger.info(
-        "Ingested event %s for '%s' (plate=%s)", event.id, camera_key, event.plate
+    event, created = event_service.record_event(camera, payload)
+    if created:
+        current_app.logger.info(
+            "Ingested event %s for '%s' (plate=%s)", event.id, camera_key, event.plate
+        )
+    return jsonify(
+        {"status": "ok", "event_id": event.id, "duplicate": not created}
     )
-    return jsonify({"status": "ok", "event_id": event.id})

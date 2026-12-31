@@ -70,7 +70,7 @@ function goTo(page) {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding-top: 8px;
+  padding-top: 7.2px;
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   font-family: 'Space Grotesk', sans-serif;

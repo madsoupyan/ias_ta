@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import LoginPage from './pages/LoginPage.vue'
 import TrafficDashboardPage from './pages/TrafficDashboardPage.vue'
+import AlertHistoryPage from './pages/AlertHistoryPage.vue'
 import UsersPage from './pages/UsersPage.vue'
 import { authState, isAuthenticated, restoreSession } from './utils/authStore.js'
 
@@ -16,6 +17,12 @@ const routes = [
     name: 'TrafficDashboard',
     component: TrafficDashboardPage,
     meta: { requiresAuth: true, title: 'Traffic Dashboard' },
+  },
+  {
+    path: '/alerts',
+    name: 'AlertHistory',
+    component: AlertHistoryPage,
+    meta: { requiresAuth: true, title: 'Alert History' },
   },
   {
     path: '/users',

@@ -1,9 +1,11 @@
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import CameraTrafficPanel from '../components/CameraTrafficPanel.vue'
+import RoadViolationAlertCard from '../components/RoadViolationAlertCard.vue'
 import SnapshotModal from '../components/SnapshotModal.vue'
 import VehicleCountCard from '../components/VehicleCountCard.vue'
 import VehicleCountHistoryCard from '../components/VehicleCountHistoryCard.vue'
+import { alertError, alertSummary } from '../utils/alertAlarm.js'
 import { get } from '../utils/apiClient.js'
 import { formatClock, formatDateTime } from '../utils/format.js'
 import { clearImageCache } from '../utils/imageCache.js'
@@ -11,7 +13,8 @@ import { clearImageCache } from '../utils/imageCache.js'
 const POLL_INTERVAL_MS = 5000
 const HISTORY_INTERVAL_MS = 30000
 // Starting point until each camera card reports how many rows it can display.
-const DEFAULT_PER_PAGE = 6
+// The camera cards cap the history at two rows (see CameraTrafficPanel).
+const DEFAULT_PER_PAGE = 2
 
 const cameras = ref([])
 const camerasLoading = ref(true)
@@ -268,6 +271,10 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="dashboard-top">
+      <div class="dashboard-top__alert-slot">
+        <RoadViolationAlertCard :summary="alertSummary" :error="alertError" />
+      </div>
+
       <template v-if="cameras.length">
         <CameraTrafficPanel
           v-for="camera in cameras"
@@ -312,15 +319,6 @@ onBeforeUnmount(() => {
       :error="historyError"
       @change="handleHistoryChange"
     />
-
-    <VehicleCountHistoryCard
-      class="dashboard-history"
-      :history="history"
-      :loading="historyLoading"
-      :error="historyError"
-      @change="handleHistoryChange"
-    />
-
 
     <SnapshotModal
       :open="snapshotModal.open"
@@ -477,28 +475,37 @@ onBeforeUnmount(() => {
 }
 
 .dashboard-top {
-  flex: 1.8 1 0;
+  /* ~10% shorter than the original share; the freed height goes to the
+     counting history card below. */
+  flex: 1.49 1 0;
   min-height: 0;
-  display: grid;
-  /* 10 tracks: each camera card takes 4, the counting card half a camera (2). */
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  display: flex;
   gap: 14px;
 }
 
+/* Reserved room on the left for the upcoming alert card. */
+.dashboard-top__alert-slot {
+  flex: 1 1 240px;
+  display: flex;
+  min-width: 0;
+}
+
+/* Fixed-width LPR cards, packed beside the count card. */
 .dashboard-top .camera-panel {
-  grid-column: span 4;
+  flex: 0 1 539px;
 }
 
 .dashboard-top .count-card {
-  grid-column: span 2;
+  flex: 0 0 259px;
 }
 
 .dashboard-top .dashboard-empty {
-  grid-column: span 8;
+  flex: 1 1 auto;
 }
 
 .dashboard-history {
-  flex: 1 1 0;
+  /* Twice the share the two separate history cards used to take together. */
+  flex: 2 1 0;
   min-height: 0;
 }
 
@@ -553,13 +560,19 @@ onBeforeUnmount(() => {
 
   .dashboard-top {
     flex: 0 0 auto;
-    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    flex-wrap: wrap;
   }
 
-  .dashboard-top .camera-panel,
-  .dashboard-top .count-card,
-  .dashboard-top .dashboard-empty {
-    grid-column: auto;
+  .dashboard-top__alert-slot {
+    display: none;
+  }
+
+  .dashboard-top .camera-panel {
+    flex: 1 1 310px;
+  }
+
+  .dashboard-top .count-card {
+    flex: 1 1 310px;
   }
 
   .dashboard-history {

@@ -11,6 +11,10 @@ import { formatRelativeTime } from '../utils/format.js'
 // remain in place.
 const SHOW_LATEST_SNAPSHOT = false
 
+// The dashboard shows two detection records at a time per camera card; the
+// space-based measurement below still wins when a card gets shorter.
+const MAX_DETECTION_ROWS = 2
+
 const props = defineProps({
   camera: { type: Object, required: true },
   events: { type: Array, default: () => [] },
@@ -57,8 +61,12 @@ function measureRows() {
     return
   }
 
-  // Small buffer keeps the last row comfortably inside the card.
-  const fit = Math.max(1, Math.floor((area.clientHeight - headerHeight - 2) / rowHeight))
+  // Small buffer keeps the last row comfortably inside the card; the result
+  // is capped so each card shows at most two records.
+  const fit = Math.min(
+    MAX_DETECTION_ROWS,
+    Math.max(1, Math.floor((area.clientHeight - headerHeight - 2) / rowHeight)),
+  )
 
   if (fit !== rowsFit.value) {
     rowsFit.value = fit
@@ -348,11 +356,11 @@ function openSnapshot(event) {
 /* Fixed one-screen layout: compact vertical rhythm in the camera cards. */
 @media (min-width: 1201px) {
   .camera-panel {
-    gap: 10px;
+    gap: 9px;
   }
 
   .camera-panel__header {
-    padding-bottom: 10px;
+    padding-bottom: 9px;
   }
 
   .camera-panel__title {
@@ -360,7 +368,7 @@ function openSnapshot(event) {
   }
 
   .camera-panel__history {
-    gap: 8px;
+    gap: 7.2px;
   }
 
   .camera-panel__history-header h3 {

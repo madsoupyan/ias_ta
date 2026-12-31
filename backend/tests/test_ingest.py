@@ -2,7 +2,7 @@
 
 from models import VehicleEvent
 from services.image_service import resolve_snapshot_path
-from tests.helpers import CAMERA_1_INGEST_URL, sample_payload
+from tests.helpers import CAMERA_1_INGEST_URL, sample_payload, sample_regular_payload
 
 
 def test_ingest_rejects_unknown_camera(client):
@@ -59,6 +59,48 @@ def test_ingest_stores_event_and_snapshots(app, client):
 
         with open(full_path, "rb") as handle:
             assert handle.read().startswith(b"\xff\xd8\xff")
+
+
+def test_ingest_ignores_retransmitted_duplicate_event(app, client):
+    """A replayed record (same camera + timestamp) is stored once."""
+    payload = sample_payload()
+
+    first = client.post(CAMERA_1_INGEST_URL, json=payload).get_json()
+    assert first["duplicate"] is False
+
+    second = client.post(CAMERA_1_INGEST_URL, json=payload)
+    assert second.status_code == 200
+    body = second.get_json()
+    assert body["duplicate"] is True
+    assert body["event_id"] == first["event_id"]
+
+    with app.app_context():
+        assert VehicleEvent.query.count() == 1
+
+
+def test_ingest_stores_events_with_new_timestamps(app, client):
+    """Records with distinct timestamps are never deduplicated."""
+    client.post(
+        CAMERA_1_INGEST_URL, json=sample_payload(event_time="2026-11-01 18:14:16.590")
+    )
+    client.post(
+        CAMERA_1_INGEST_URL, json=sample_payload(event_time="2026-11-01 18:15:16.590")
+    )
+
+    with app.app_context():
+        assert VehicleEvent.query.count() == 2
+
+
+def test_ingest_dedupes_regular_payloads_via_time_fallback(app, client):
+    """ANPR payloads carry no time_msec; the payload ``time`` is the dedup key."""
+    payload = sample_regular_payload()
+
+    client.post(CAMERA_1_INGEST_URL, json=payload)
+    response = client.post(CAMERA_1_INGEST_URL, json=payload)
+    assert response.get_json()["duplicate"] is True
+
+    with app.app_context():
+        assert VehicleEvent.query.count() == 1
 
 
 def test_ingest_tolerates_malformed_images(app, client):

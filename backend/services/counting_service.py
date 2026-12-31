@@ -286,6 +286,24 @@ def _previous_lane_count(camera_id, lane_index, before_time):
     )
 
 
+def _next_lane_count(camera_id, lane_index, after_time):
+    """Oldest stored lane row for this camera + lane after ``after_time``."""
+    return (
+        db.session.query(VehicleCountLaneCount)
+        .join(
+            VehicleCountReport,
+            VehicleCountLaneCount.report_id == VehicleCountReport.id,
+        )
+        .filter(
+            VehicleCountReport.camera_id == camera_id,
+            VehicleCountLaneCount.lane_index == lane_index,
+            VehicleCountReport.window_end > after_time,
+        )
+        .order_by(VehicleCountReport.window_end.asc())
+        .first()
+    )
+
+
 def _latest_report(camera_id, before_time):
     """Newest stored counting report for this camera before ``before_time``."""
     return (
@@ -322,6 +340,31 @@ def _counter_delta(current, previous):
 
 
 _COUNTER_FIELDS = ("total_vehicle",) + VehicleCountLaneCount.VEHICLE_TYPES
+
+
+def _renormalize_next_sample(camera_id, lane_index, sample_time, inserted_raw):
+    """Re-split the deltas of the sample that follows a backfilled one.
+
+    Retransmitted (older) cumulative samples can arrive after newer ones;
+    inserting one changes the delta baseline of the immediately following
+    stored sample, so its per-interval deltas are recomputed from the raw
+    odometer readings (samples further along compare consecutive raw readings
+    and are unaffected).
+    """
+    next_row = _next_lane_count(camera_id, lane_index, sample_time)
+    if next_row is None:
+        return
+
+    next_raw = _raw_counters(next_row)
+    if next_raw is None:
+        return  # window-mode row: no raw odometer reading to re-split against
+
+    for field in _COUNTER_FIELDS:
+        setattr(
+            next_row,
+            field,
+            _counter_delta(next_raw.get(field), inserted_raw.get(field)),
+        )
 
 
 def _normalize_cumulative_lanes(camera, lanes, sample_time):
@@ -402,6 +445,7 @@ def record_count_report(camera, payload):
                 lane["lane_index"],
             )
 
+    renormalize_targets = []
     count_mode = "window"
     if cumulative:
         count_mode = "cumulative"
@@ -410,6 +454,12 @@ def record_count_report(camera, payload):
             previous = _latest_report(camera.id, sample_time)
             if previous is not None:
                 return previous, False  # counters unchanged: nothing to store
+        # A backfilled sample changes the delta baseline of the sample that
+        # follows it, so that neighbour is re-split after this commit.
+        renormalize_targets = [
+            (lane["lane_index"], json.loads(lane["raw_counts"]))
+            for lane in normalized
+        ]
         lanes = normalized or lanes
 
     snapshot_path = None
@@ -448,6 +498,11 @@ def record_count_report(camera, payload):
         if existing is not None:
             return existing, False
         raise
+
+    for lane_index, inserted_raw in renormalize_targets:
+        _renormalize_next_sample(camera.id, lane_index, sample_time, inserted_raw)
+    if renormalize_targets:
+        db.session.commit()
 
     return report, True
 

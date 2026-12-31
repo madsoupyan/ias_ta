@@ -1,13 +1,31 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import SidebarLayout from './components/SidebarLayout.vue'
 import Sidebar from './components/Sidebar.vue'
 import SidebarHeader from './components/SidebarHeader.vue'
 import ContentLayout from './components/ContentLayout.vue'
+import { isAuthenticated } from './utils/authStore.js'
+import { startAlertAlarmPolling, stopAlertAlarmPolling } from './utils/alertAlarm.js'
 
 const route = useRoute()
 const isAuthLayout = computed(() => route.meta.layout === 'auth')
+
+// The road-violation alarm (polling + sound) runs on every page except the
+// login screen.
+const alarmShouldRun = computed(() => !isAuthLayout.value && isAuthenticated.value)
+
+watch(
+  alarmShouldRun,
+  (active) => {
+    if (active) {
+      startAlertAlarmPolling()
+    } else {
+      stopAlertAlarmPolling()
+    }
+  },
+  { immediate: true },
+)
 
 const mobileMediaQuery = '(max-width: 767px)'
 const sidebarCollapsed = ref(

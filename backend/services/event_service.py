@@ -38,7 +38,7 @@ def _event_order(query):
     )
 
 
-def _lane_index(payload):
+def lane_index_from_payload(payload):
     """Lane index from the real-time payload keys ("lane_no." and variants)."""
     for key in ("lane_no.", "lane_no", "lane_number.", "lane_number"):
         value = payload.get(key)
@@ -48,43 +48,60 @@ def _lane_index(payload):
     return None
 
 
-def _lane_label(event):
-    """Dashboard lane label for an event ("Lane 3"), or a raw fallback.
+def lane_label(camera_key, lane_index, lane_name):
+    """Dashboard lane label ("Lane 3") for a camera lane, or a raw fallback.
 
     The camera's lane position is mapped through CAMERA_x_LANES so the history
     matches the counting card's numbering; unmapped lanes fall back to the
-    camera's own name, then to the raw index.
+    camera's own name, then to the raw index. Shared by events and alerts.
     """
-    if event.lane_index is None and not event.lane_name:
+    if lane_index is None and not lane_name:
         return None
 
-    camera_key = event.camera.key if event.camera else None
-
-    if camera_key and event.lane_index:
+    if camera_key and lane_index:
         for camera in current_app.config.get("CAMERAS", []):
             if camera.get("key") != camera_key:
                 continue
             lanes = camera.get("lanes", ())
-            if 1 <= event.lane_index <= len(lanes):
-                return f"Lane {lanes[event.lane_index - 1]}"
+            if 1 <= lane_index <= len(lanes):
+                return f"Lane {lanes[lane_index - 1]}"
 
-    if event.lane_name:
-        return event.lane_name
-    if event.lane_index:
-        return f"Lane {event.lane_index}"
+    if lane_name:
+        return lane_name
+    if lane_index:
+        return f"Lane {lane_index}"
     return None
 
 
+def _lane_label(event):
+    """lane_label() for a VehicleEvent."""
+    return lane_label(
+        event.camera.key if event.camera else None, event.lane_index, event.lane_name
+    )
+
+
 def record_event(camera, payload):
-    """Persist an ingested camera event plus its snapshots.
+    """Persist an ingested camera event plus its snapshots; returns (event, created).
 
     A malformed payload should never reach this function (validated in the
-    route), but individual fields are still normalized defensively.
+    route), but individual fields are still normalized defensively. Milesight
+    cameras retransmit buffered records whose acknowledgement was lost, so a
+    payload matching an already-stored (camera, timestamp) pair is ignored
+    instead of duplicated.
     """
+    stamp = clean_str(payload.get("time_msec") or payload.get("time"), 40)
+
+    if stamp:
+        existing = VehicleEvent.query.filter_by(
+            camera_id=camera.id, time_msec=stamp
+        ).first()
+        if existing is not None:
+            return existing, False
+
     event = VehicleEvent(
         camera_id=camera.id,
         event_time=parse_event_time(payload.get("time") or payload.get("time_msec")),
-        time_msec=clean_str(payload.get("time_msec"), 40),
+        time_msec=stamp,
         device=optional_str(payload.get("device") or payload.get("device_name"), 120),
         # Legacy LPR uses "plate"; the Regular (ANPR) format uses
         # "license_plate". "-" placeholders are normalized away.
@@ -94,7 +111,7 @@ def record_event(camera, payload):
         direction=optional_str(payload.get("direction"), 64),
         detection_region=clean_str(payload.get("detection_region"), 64),
         region=clean_str(payload.get("region"), 120),
-        lane_index=_lane_index(payload),
+        lane_index=lane_index_from_payload(payload),
         lane_name=clean_str(payload.get("custom_lane_name"), 120),
         resolution_width=to_int(payload.get("resolution_width")),
         resolution_height=to_int(payload.get("resolution_height")),
@@ -125,7 +142,7 @@ def record_event(camera, payload):
         image_service.delete_snapshots(stored_images.values())
         raise
 
-    return event
+    return event, True
 
 
 def get_latest_event(camera):

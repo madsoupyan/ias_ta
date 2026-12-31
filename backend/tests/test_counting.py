@@ -6,6 +6,7 @@ from tests.helpers import (
     CAMERA_2_INGEST_URL,
     auth_headers,
     sample_counting_payload,
+    sample_counting_sample_payload,
 )
 
 
@@ -223,3 +224,73 @@ def test_prune_removes_old_counting_reports(app, client, admin_token):
         from models import VehicleCountReport
 
         assert VehicleCountReport.query.count() == 0
+
+
+def ingest_sample(client, total, event_time, lane_no="1", url=None):
+    response = client.post(
+        url or CAMERA_1_INGEST_URL,
+        json=sample_counting_sample_payload(
+            lane_no=lane_no, total=total, event_time=event_time
+        ),
+    )
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()
+
+
+def lane_rows(app, lane_index=1):
+    """(sample time, delta, car delta, raw total) per stored lane row."""
+    with app.app_context():
+        from models import VehicleCountLaneCount, VehicleCountReport
+
+        rows = (
+            VehicleCountLaneCount.query.join(
+                VehicleCountReport,
+                VehicleCountLaneCount.report_id == VehicleCountReport.id,
+            )
+            .filter(VehicleCountLaneCount.lane_index == lane_index)
+            .order_by(VehicleCountReport.window_end.asc())
+            .all()
+        )
+        return [
+            (
+                row.report.window_end.strftime("%Y-%m-%d %H:%M:%S"),
+                row.total_vehicle,
+                row.car,
+                row.raw_total,
+            )
+            for row in rows
+        ]
+
+
+def test_retransmitted_sample_resplits_the_following_bucket(app, client):
+    """A backfilled cumulative sample heals the reconnect spike in the next one."""
+    ingest_sample(client, total=100, event_time="2026-12-10 10:00:00.000")
+    ingest_sample(client, total=300, event_time="2026-12-10 12:00:00.000")  # spike: 200
+    ingest_sample(client, total=200, event_time="2026-12-10 11:00:00.000")  # backfill
+
+    assert lane_rows(app) == [
+        ("2026-12-10 10:00:00", 100, 100, 100),
+        ("2026-12-10 11:00:00", 100, 100, 200),
+        ("2026-12-10 12:00:00", 100, 100, 300),  # re-split: no double count
+    ]
+
+
+def test_retransmission_arrival_order_does_not_change_totals(app, client):
+    """Out-of-order buffers converge to the same deltas regardless of arrival."""
+    ingest_sample(client, total=100, event_time="2026-12-10 10:00:00.000", lane_no="2")
+    ingest_sample(client, total=400, event_time="2026-12-10 12:00:00.000", lane_no="2")
+    ingest_sample(client, total=250, event_time="2026-12-10 11:00:00.000", lane_no="2")
+    ingest_sample(client, total=200, event_time="2026-12-10 10:30:00.000", lane_no="2")
+
+    deltas = [row[1] for row in lane_rows(app, lane_index=2)]
+    assert deltas == [100, 100, 50, 150]
+    assert sum(deltas) == 400  # matches the last raw reading: nothing lost or doubled
+
+
+def test_retransmitted_sample_across_camera_reset(app, client):
+    """A backfilled sample after the camera's counter reset re-baselines the rest."""
+    ingest_sample(client, total=900, event_time="2026-12-10 23:00:00.000")
+    ingest_sample(client, total=300, event_time="2026-12-11 01:00:00.000")
+    ingest_sample(client, total=100, event_time="2026-12-11 00:30:00.000")
+
+    assert [row[1] for row in lane_rows(app)] == [900, 100, 200]

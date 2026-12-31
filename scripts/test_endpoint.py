@@ -32,7 +32,7 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
 
 def main():
     # Bind to 0.0.0.0 so it accepts connections from any device on the network
-    server_address = ('0.0.0.0', 8000)
+    server_address = ('0.0.0.0', 80)
     httpd = HTTPServer(server_address, SimpleHTTPRequestHandler)
     print("Listening on all interfaces at port 8000...")
     httpd.serve_forever()

@@ -50,6 +50,8 @@ Only the frontend port is published. Put your TLS-terminating reverse proxy or
 load balancer in front of it (see [Cloud deployment](#cloud-deployment)); the
 backend container is reachable only inside the compose network.
 
+[![Architecture diagram of madsoupyan/ias_ta](https://gitdiagram.com/madsoupyan/ias_ta/diagram.png)](https://gitdiagram.com/madsoupyan/ias_ta?utm_source=readme&utm_medium=picture)
+
 ---
 
 ## Quick start
@@ -135,6 +137,12 @@ Notes:
   at ingest, so the card and chart always show counts per period (a counter
   drop counts as a reset and contributes its full new value; unchanged counter
   sets are skipped).
+- With Milesight's **HTTP retransmission** enabled (requires an SD card), data
+  recorded during a network outage is replayed once the camera reconnects. The
+  backend ingests replays idempotently: duplicate LPR events (same camera +
+  payload timestamp) are ignored, and backfilled cumulative counting samples
+  are re-split into per-interval deltas so the history buckets are rebuilt in
+  place and the reconnect spike disappears as the buffer drains.
 - Counting uploads can carry a ~0.5 MB snapshot every few seconds. Those
   frames are not shown in the dashboard and are **not stored** unless
   `COUNTING_STORE_SNAPSHOTS=true` is set.
@@ -166,9 +174,25 @@ cameras wrap onto additional rows.
 | `POST` | `/api/users` | Admin | Create account |
 | `PATCH` | `/api/users/<id>` | Admin | Update role / name / password / active state |
 | `DELETE` | `/api/users/<id>` | Admin | Delete account |
+| `GET` | `/api/alerts?status=&q=&lane=&from=&to=&page=&per_page=` | Bearer | Road violation alerts (status / plate search / global lane / `received_at` range) |
+| `GET` | `/api/alerts/summary` | Bearer | Unresolved alert count + newest open alert (dashboard card) |
+| `POST` | `/api/alerts/<id>/resolve` | Bearer | Mark alert resolved; records the resolver's username |
+| `POST` | `/api/alerts/test` | Bearer | **Temporary** — fabricate an alert for UI testing |
 | `GET` | `/api/health` | — | Liveness/readiness probe |
 
 Error responses are JSON: `{ "code": "INVALID_CAMERA_SECRET", "message": "..." }`.
+
+### Road violation alerts
+
+Road violation alerts appear on the dashboard's **Road Violation Alert** card,
+which blinks and beeps until every alert is resolved. The **Alert History**
+page (`/alerts`) lists all ingested alerts and lets any signed-in user resolve
+them; the resolver's username and resolution time are recorded.
+
+The Milesight violation payload schema is not confirmed yet, so the temporary
+`POST /api/alerts/test` endpoint (authenticated) fabricates an alert for
+testing. The production camera ingest path will be wired in once a real
+violation capture is available.
 
 ### Counting history buckets
 

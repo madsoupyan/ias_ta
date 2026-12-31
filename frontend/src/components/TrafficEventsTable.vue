@@ -108,18 +108,18 @@ function openSnapshot(row) {
   border-collapse: collapse;
   color: var(--text);
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 11px;
+  font-size: 13.34px;
 }
 
 .traffic-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 6px 7px;
+  padding: 5.4px 4.6px;
   background-color: var(--surface-raised);
   border-bottom: 1px solid var(--border-strong);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 12.1px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-align: left;
@@ -128,7 +128,7 @@ function openSnapshot(row) {
 }
 
 .traffic-table td {
-  padding: 5px 7px;
+  padding: 4.5px 4.6px;
   border-bottom: 1px solid var(--border);
   line-height: 1.3;
   vertical-align: middle;
@@ -202,14 +202,14 @@ function openSnapshot(row) {
 
 .traffic-table__time {
   color: var(--text-soft);
-  font-size: 10.5px;
+  font-size: 12.71px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .traffic-table__lane {
   color: var(--text-soft);
-  font-size: 11px;
+  font-size: 13.34px;
   white-space: nowrap;
 }
 
@@ -220,7 +220,7 @@ function openSnapshot(row) {
 .traffic-table__empty {
   padding: 26px 12px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 14.55px;
   text-align: center;
 }
 
